@@ -1,17 +1,22 @@
 --[[
-  Blox Fruits — Auto Farm Script (v4)
+  Blox Fruits — Auto Farm Script (v5)
   Linguagem: Luau (Roblox)
   Alvo: Blox Fruits (Roblox)
   Uso: cole em um executor (Synapse, Krnl, Fluxus, etc.)
   Autor: Combo2X
-  Versao: 4.0
+  Versao: 5.0
 
-  Melhorias v4:
-    - Selecao de arma por categoria: Soco, Espada, Arma, Fruta
-    - Fruta usa ataques da fruta (tecla Z) no NPC
-    - Auto Farm posiciona o player a distancia segura do NPC e bate de longe
-    - Ataque automatico sem clicar na tela (soco/espada/arma/fruta)
-    - Menu movel (mobile + PC), abas, tema roxo, minimizar, drag toque/mouse
+  Melhorias v5:
+    - GUI reescrita: todos os toggles funcionam de forma independente
+    - Arrastre movel (mobile + PC) na title bar
+    - Minimizar (- / +) funcional
+    - Tema roxo, abas Farm / Combat / Teleport / Visual / Misc
+    - Auto Farm master: liga Auto Quest + Auto Hack Arma; cada um desligavel pela seta
+    - Selecao de arma: Soco | Espada | Arma | Fruta (apenas 4 categorias)
+    - Fruta equipa e dispara ataque Z no NPC
+    - Player se posiciona a distancia segura do NPC e bate sem clicar na tela
+    - Loops sempre rodando, gated por flag (ligar/desliga de verdade)
+    - Re-hook ao morrer (CharacterAdded)
 ]]
 
 -- ===================== SERVICOS =====================
@@ -28,12 +33,14 @@ local LocalPlayer = Players.LocalPlayer
 
 -- ===================== ESTADO DE PERSONAGEM =====================
 local Character, Humanoid, HumanoidRootPart
+
 local function RefreshCharacter(char)
     Character = char or LocalPlayer.Character
     if not Character then return end
     Humanoid = Character:WaitForChild("Humanoid")
     HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
 end
+
 RefreshCharacter(LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait())
 LocalPlayer.CharacterAdded:Connect(function(char)
     RefreshCharacter(char)
@@ -43,6 +50,13 @@ local function GetChar() return Character end
 local function GetHRP() return HumanoidRootPart end
 local function GetHum() return Humanoid end
 
+local function IsAlive(char)
+    if not char then return false end
+    local hum = char:FindFirstChild("Humanoid")
+    if not hum then return false end
+    return hum.Health > 0
+end
+
 -- ===================== CONFIG =====================
 local Config = {
     AutoFarm = false,
@@ -51,8 +65,8 @@ local Config = {
     AutoHaki = false,
     WeaponHack = false,
     AutoFarmWeapon = "Soco",    -- Soco | Espada | Arma | Fruta
-    FarmDistance = 20,          -- distancia de seguranca do NPC (player fica aqui)
-    HitRange = 26,              -- alcance maximo do golpe (nao passa disso)
+    FarmDistance = 20,          -- distancia de seguranca do NPC (studs)
+    HitRange = 26,              -- alcance maximo do golpe (studs)
     AttackDelay = 0.15,
     StatPriority = "Melee",
     TeleportSpeed = 250,
@@ -79,13 +93,6 @@ local function GetLevel()
     return 1
 end
 
-local function IsAlive(char)
-    if not char then return false end
-    local hum = char:FindFirstChild("Humanoid")
-    if not hum then return false end
-    return hum.Health > 0
-end
-
 local function GetDistance(a, b)
     if not a or not b then return math.huge end
     local pa = (typeof(a) == "Instance") and a.Position or a
@@ -102,7 +109,7 @@ local function TeleportTo(pos)
     tween.Completed:Wait()
 end
 
--- lista de tools da mochila e personagem
+-- tools da mochila e personagem
 local function GetAllTools()
     local out = {}
     local bp = LocalPlayer.Backpack
@@ -174,8 +181,8 @@ local function GetEquippedTool()
     return Character and Character:FindFirstChildOfClass("Tool")
 end
 
--- ===================== ATAQUE =====================
--- ataca o alvo sem precisar clicar na tela (soco/espada/arma/fruta)
+-- ===================== ATAQUE (sem clicar na tela) =====================
+-- ataca o alvo: posiciona o player, equipa a arma selecionada e dispara o golpe
 local function DoAttack(category, targetPos, tool)
     local hrp = GetHRP()
     if not hrp then return end
@@ -184,7 +191,6 @@ local function DoAttack(category, targetPos, tool)
     end
 
     if category == "Soco" then
-        -- corpo a corpo: garante que nao tem tool equipada e simula clique
         local equipped = GetEquippedTool()
         if equipped then
             UnequipTools()
@@ -193,14 +199,18 @@ local function DoAttack(category, targetPos, tool)
         VirtualUser:ClickButton1(Vector2.new(), hrp.CFrame)
     elseif category == "Fruta" then
         if tool then
-            tool:Activate()
+            if tool.Parent ~= Character then
+                tool = EquipTool(tool)
+            end
+            if tool then
+                tool:Activate()
+            end
         end
-        -- ataque da fruta: dispara o primeiro movimento (tecla Z)
         VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Z, false, game)
         task.wait(0.05)
         VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Z, false, game)
     else
-        -- Espada / Arma: ativa a tool equipada
+        -- Espada / Arma: equipa e ativa
         local t = tool or GetEquippedTool() or GetBestWeapon(category)
         if t then
             if t.Parent ~= Character then
@@ -213,8 +223,7 @@ local function DoAttack(category, targetPos, tool)
     end
 end
 
--- posica o player a distancia segura do NPC e ataca
--- distancia segura = perto o bastante para acertar, longe o bastante para o NPC nao alcançar
+-- posicao o player a distancia segura do NPC e ataca
 local function AttackTarget(target)
     local hrp = GetHRP(); if not hrp then return false end
     if not target or not IsAlive(target) then return false end
@@ -223,14 +232,13 @@ local function AttackTarget(target)
 
     local category = Config.AutoFarmWeapon or "Soco"
 
-    -- calcula a posicao de seguranca: na frente do NPC, a FarmDistance de distancia
+    -- posicao de seguranca: na frente do NPC, a FarmDistance de distancia
     local safeDist = math.min(Config.FarmDistance, Config.HitRange - 2)
     local dir = (thrp.Position - hrp.Position).Unit
     if dir.Magnitude == 0 then dir = Vector3.new(1, 0, 0) end
     local targetPos = thrp.Position - dir * safeDist
     targetPos = Vector3.new(targetPos.X, hrp.Position.Y, targetPos.Z)
 
-    -- se nao estiver na posicao de seguranca, move para ela
     local dist = (hrp.Position - targetPos).Magnitude
     if dist > 2 then
         hrp.CFrame = CFrame.new(targetPos)
@@ -240,7 +248,7 @@ local function AttackTarget(target)
     -- olha para o NPC
     hrp.CFrame = CFrame.lookAt(hrp.Position, thrp.Position)
 
-    -- se estiver muito perto (dentro do alcance do NPC), afasta um pouco
+    -- se ficou muito perto (dentro do alcance do NPC), afasta
     local dToMob = GetDistance(hrp, thrp)
     if dToMob < 12 then
         local awayDir = (hrp.Position - thrp.Position).Unit
@@ -258,32 +266,33 @@ end
 
 -- ===================== QUESTS =====================
 local QuestTable = {
-    {Level = 1, Quest = "BanditQuest1", Mob = "Bandit", NPC = Vector3.new(1059, 16, 1548)},
-    {Level = 10, Quest = "JungleQuest", Mob = "Monkey", NPC = Vector3.new(-1600, 36, 150)},
-    {Level = 15, Quest = "JungleQuest", Mob = "Gorilla", NPC = Vector3.new(-1600, 36, 150)},
-    {Level = 30, Quest = "BuggyQuest1", Mob = "Pirate", NPC = Vector3.new(-1140, 4, 3827)},
-    {Level = 60, Quest = "DesertQuest", Mob = "Desert Bandit", NPC = Vector3.new(896, 6, 4390)},
-    {Level = 90, Quest = "DesertQuest", Mob = "Desert Officer", NPC = Vector3.new(896, 6, 4390)},
-    {Level = 120, Quest = "SnowQuest", Mob = "Snow Bandit", NPC = Vector3.new(1386, 87, -1298)},
-    {Level = 150, Quest = "MarineQuest2", Mob = "Marine", NPC = Vector3.new(-5039, 28, 4324)},
-    {Level = 175, Quest = "SkyQuest", Mob = "Sky Bandit", NPC = Vector3.new(-4842, 717, -2623)},
-    {Level = 225, Quest = "PrisonerQuest", Mob = "Prisoner", NPC = Vector3.new(5308, 1, 475)},
-    {Level = 275, Quest = "ColosseumQuest", Mob = "Gladiator", NPC = Vector3.new(-1580, 7, -2986)},
-    {Level = 300, Quest = "MagmaQuest", Mob = "Military Soldier", NPC = Vector3.new(-5400, 15, -5200)},
-    {Level = 375, Quest = "FishmanQuest", Mob = "Fishman Warrior", NPC = Vector3.new(61122, 18, 1569)},
-    {Level = 450, Quest = "SkyExp1Quest", Mob = "God's Guard", NPC = Vector3.new(-4700, 845, -1900)},
-    {Level = 625, Quest = "FountainQuest", Mob = "Water Fighter", NPC = Vector3.new(5258, 38, 4050)},
-    {Level = 700, Quest = "Area1Quest", Mob = "Raider", NPC = Vector3.new(-425, 72, 1835)},
-    {Level = 875, Quest = "Area2Quest", Mob = "Swan Pirate", NPC = Vector3.new(632, 7, 918)},
-    {Level = 1000, Quest = "MarineTreeQuest", Mob = "Marine Commodore", NPC = Vector3.new(2180, 28, -6740)},
-    {Level = 1100, Quest = "DeepForestQuest", Mob = "Monkey", NPC = Vector3.new(-13234, 332, -7625)},
-    {Level = 1250, Quest = "HauntedQuest1", Mob = "Reborn Skeleton", NPC = Vector3.new(-9515, 142, 5750)},
-    {Level = 1350, Quest = "NutsQuest1", Mob = "Peanut Scout", NPC = Vector3.new(-2021, 37, -10400)},
-    {Level = 1500, Quest = "IceSideQuest", Mob = "Frosty Fighter", NPC = Vector3.new(5668, 27, -6484)},
-    {Level = 1700, Quest = "ForgottenQuest", Mob = "Sea Soldier", NPC = Vector3.new(-3054, 236, -10144)},
-    {Level = 1800, Quest = "PiratePortQuest", Mob = "Pirate Millionaire", NPC = Vector3.new(-290, 43, 5580)},
-    {Level = 2000, Quest = "DragonCrewQuest", Mob = "Dragon Crew Warrior", NPC = Vector3.new(-3000, 40, -10000)},
+    {Level = 1,   Quest = "BanditQuest1",   Mob = "Bandit",             NPC = Vector3.new(1059, 16, 1548)},
+    {Level = 10,  Quest = "JungleQuest",    Mob = "Monkey",             NPC = Vector3.new(-1600, 36, 150)},
+    {Level = 15,  Quest = "JungleQuest",    Mob = "Gorilla",            NPC = Vector3.new(-1600, 36, 150)},
+    {Level = 30,  Quest = "BuggyQuest1",    Mob = "Pirate",             NPC = Vector3.new(-1140, 4, 3827)},
+    {Level = 60,  Quest = "DesertQuest",    Mob = "Desert Bandit",      NPC = Vector3.new(896, 6, 4390)},
+    {Level = 90,  Quest = "DesertQuest",    Mob = "Desert Officer",     NPC = Vector3.new(896, 6, 4390)},
+    {Level = 120, Quest = "SnowQuest",      Mob = "Snow Bandit",        NPC = Vector3.new(1386, 87, -1298)},
+    {Level = 150, Quest = "MarineQuest2",   Mob = "Marine",             NPC = Vector3.new(-5039, 28, 4324)},
+    {Level = 175, Quest = "SkyQuest",       Mob = "Sky Bandit",         NPC = Vector3.new(-4842, 717, -2623)},
+    {Level = 225, Quest = "PrisonerQuest",  Mob = "Prisoner",           NPC = Vector3.new(5308, 1, 475)},
+    {Level = 275, Quest = "ColosseumQuest", Mob = "Gladiator",          NPC = Vector3.new(-1580, 7, -2986)},
+    {Level = 300, Quest = "MagmaQuest",     Mob = "Military Soldier",   NPC = Vector3.new(-5400, 15, -5200)},
+    {Level = 375, Quest = "FishmanQuest",   Mob = "Fishman Warrior",    NPC = Vector3.new(61122, 18, 1569)},
+    {Level = 450, Quest = "SkyExp1Quest",   Mob = "God's Guard",        NPC = Vector3.new(-4700, 845, -1900)},
+    {Level = 625, Quest = "FountainQuest",  Mob = "Water Fighter",      NPC = Vector3.new(5258, 38, 4050)},
+    {Level = 700, Quest = "Area1Quest",     Mob = "Raider",             NPC = Vector3.new(-425, 72, 1835)},
+    {Level = 875, Quest = "Area2Quest",     Mob = "Swan Pirate",        NPC = Vector3.new(632, 7, 918)},
+    {Level = 1000,Quest = "MarineTreeQuest",Mob = "Marine Commodore",   NPC = Vector3.new(2180, 28, -6740)},
+    {Level = 1100,Quest = "DeepForestQuest",Mob = "Monkey",             NPC = Vector3.new(-13234, 332, -7625)},
+    {Level = 1250,Quest = "HauntedQuest1",  Mob = "Reborn Skeleton",    NPC = Vector3.new(-9515, 142, 5750)},
+    {Level = 1350,Quest = "NutsQuest1",     Mob = "Peanut Scout",       NPC = Vector3.new(-2021, 37, -10400)},
+    {Level = 1500,Quest = "IceSideQuest",   Mob = "Frosty Fighter",     NPC = Vector3.new(5668, 27, -6484)},
+    {Level = 1700,Quest = "ForgottenQuest", Mob = "Sea Soldier",        NPC = Vector3.new(-3054, 236, -10144)},
+    {Level = 1800,Quest = "PiratePortQuest",Mob = "Pirate Millionaire", NPC = Vector3.new(-290, 43, 5580)},
+    {Level = 2000,Quest = "DragonCrewQuest",Mob = "Dragon Crew Warrior",NPC = Vector3.new(-3000, 40, -10000)},
 }
+
 local function GetQuestForLevel(lvl)
     local chosen = QuestTable[1]
     for _, q in ipairs(QuestTable) do
@@ -292,7 +301,7 @@ local function GetQuestForLevel(lvl)
     return chosen
 end
 
-local State = { CurrentQuest = nil, CurrentTarget = nil }
+local State = { CurrentQuest = nil }
 
 local function AcceptQuest(q)
     pcall(function()
@@ -319,7 +328,7 @@ local function GetNearestMob(mobName)
     return nearest, dist
 end
 
--- ===================== LOOPS (always running, flag-gated) =====================
+-- ===================== LOOPS (sempre rodando, gated por flag) =====================
 
 -- Auto Quest
 spawn(function()
@@ -336,7 +345,7 @@ spawn(function()
     end
 end)
 
--- Auto Farm (mata NPCs da quest com a arma selecionada, de longe e sem clicar)
+-- Auto Farm (mata NPCs da quest com a arma selecionada, de longe, sem clicar)
 spawn(function()
     while true do
         if Config.AutoFarm then
@@ -346,7 +355,6 @@ spawn(function()
                 local mobName = q.Mob
                 local target = GetNearestMob(mobName)
                 if target then
-                    State.CurrentTarget = target
                     AttackTarget(target)
                 else
                     TeleportTo(q.NPC + Vector3.new(0, 50, 0))
@@ -362,9 +370,12 @@ spawn(function()
     while true do
         if Config.AutoStats then
             pcall(function()
-                local points = LocalPlayer.Data.Points.Value
-                if points > 0 then
-                    ReplicatedStorage.Remotes.CommF_:InvokeServer("AddPoint", Config.StatPriority, points)
+                local data = LocalPlayer:FindFirstChild("Data")
+                if data then
+                    local points = data:FindFirstChild("Points")
+                    if points and points.Value > 0 then
+                        ReplicatedStorage.Remotes.CommF_:InvokeServer("AddPoint", Config.StatPriority, points.Value)
+                    end
                 end
             end)
         end
@@ -389,7 +400,7 @@ spawn(function()
     end
 end)
 
--- Auto Hack de Arma (mastery): equipa arma e ataca mobs da quest
+-- Auto Hack de Arma (equipa arma e ataca mobs da quest, independente do Auto Farm)
 spawn(function()
     while true do
         if Config.WeaponHack then
@@ -430,6 +441,7 @@ local function CreateESP(part, color, text)
     label.Parent = billboard
     return billboard
 end
+
 spawn(function()
     while true do
         if Config.ESP then
@@ -607,21 +619,34 @@ local function CreateGUI()
 
     local main = Instance.new("Frame")
     main.Name = "Main"
-    main.Size = UDim2.new(0, 280, 0, 420)
-    main.Position = UDim2.new(0.5, -140, 0.5, -210)
+    main.Size = UDim2.new(0, 300, 0, 440)
+    main.Position = UDim2.new(0.5, -150, 0.5, -220)
     main.BackgroundColor3 = Color3.fromRGB(40, 20, 60)
     main.BorderSizePixel = 0
     main.Active = true
+    main.ZIndex = 10
     main.Parent = screenGui
     local mainCorner = Instance.new("UICorner"); mainCorner.CornerRadius = UDim.new(0,10); mainCorner.Parent = main
 
     -- Title bar
     local titleBar = Instance.new("Frame")
+    titleBar.Name = "TitleBar"
     titleBar.Size = UDim2.new(1, 0, 0, 36)
     titleBar.BackgroundColor3 = Color3.fromRGB(70, 30, 100)
     titleBar.BorderSizePixel = 0
+    titleBar.Active = true
+    titleBar.ZIndex = 11
     titleBar.Parent = main
     local tbCorner = Instance.new("UICorner"); tbCorner.CornerRadius = UDim.new(0,10); tbCorner.Parent = titleBar
+
+    -- cortar canto inferior da title bar para nao sobrar borda do UICorner do main
+    local tbFill = Instance.new("Frame")
+    tbFill.Size = UDim2.new(1, 0, 0.5, 0)
+    tbFill.Position = UDim2.new(0, 0, 0.5, 0)
+    tbFill.BackgroundColor3 = Color3.fromRGB(70, 30, 100)
+    tbFill.BorderSizePixel = 0
+    tbFill.ZIndex = 10
+    tbFill.Parent = titleBar
 
     local title = Instance.new("TextLabel")
     title.Size = UDim2.new(1, -90, 1, 0)
@@ -632,17 +657,19 @@ local function CreateGUI()
     title.Font = Enum.Font.GothamBold
     title.TextSize = 15
     title.TextXAlignment = Enum.TextXAlignment.Left
+    title.ZIndex = 12
     title.Parent = titleBar
 
     -- Minimize button
     local minBtn = Instance.new("TextButton")
     minBtn.Size = UDim2.new(0, 28, 0, 28)
-    minBtn.Position = UDim2.new(1, -32, 0, 4)
+    minBtn.Position = UDim2.new(1, -34, 0, 4)
     minBtn.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
     minBtn.Text = "-"
     minBtn.TextColor3 = Color3.fromRGB(255,255,255)
     minBtn.Font = Enum.Font.GothamBold
     minBtn.TextSize = 18
+    minBtn.ZIndex = 12
     minBtn.Parent = titleBar
     local minCorner = Instance.new("UICorner"); minCorner.CornerRadius = UDim.new(0,6); minCorner.Parent = minBtn
 
@@ -652,6 +679,7 @@ local function CreateGUI()
     content.Size = UDim2.new(1, 0, 1, -36)
     content.Position = UDim2.new(0, 0, 0, 36)
     content.BackgroundTransparency = 1
+    content.ZIndex = 10
     content.Parent = main
 
     -- Tabs bar
@@ -659,6 +687,7 @@ local function CreateGUI()
     tabsBar.Size = UDim2.new(1, 0, 0, 32)
     tabsBar.BackgroundColor3 = Color3.fromRGB(55, 25, 80)
     tabsBar.BorderSizePixel = 0
+    tabsBar.ZIndex = 10
     tabsBar.Parent = content
 
     local tabs = {"Farm", "Combat", "Teleport", "Visual", "Misc"}
@@ -682,7 +711,8 @@ local function CreateGUI()
         btn.Text = tabName
         btn.TextColor3 = Color3.fromRGB(230,200,255)
         btn.Font = Enum.Font.GothamBold
-        btn.TextSize = 11
+        btn.TextSize = 12
+        btn.ZIndex = 11
         btn.Parent = tabsBar
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
         tabButtons[tabName] = btn
@@ -695,6 +725,7 @@ local function CreateGUI()
     tabContainer.Size = UDim2.new(1, -8, 1, -40)
     tabContainer.Position = UDim2.new(0, 4, 0, 36)
     tabContainer.BackgroundTransparency = 1
+    tabContainer.ZIndex = 10
     tabContainer.Parent = content
 
     local function MakeScrollTab(name)
@@ -707,9 +738,10 @@ local function CreateGUI()
         scroll.CanvasSize = UDim2.new(0,0,0,0)
         scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
         scroll.Visible = false
+        scroll.ZIndex = 10
         scroll.Parent = tabContainer
         local layout = Instance.new("UIListLayout")
-        layout.Padding = UDim.new(0, 4)
+        layout.Padding = UDim.new(0, 6)
         layout.Parent = scroll
         tabFrames[name] = scroll
         return scroll
@@ -731,6 +763,7 @@ local function CreateGUI()
         btn.TextColor3 = Color3.fromRGB(255,255,255)
         btn.Font = Enum.Font.Gotham
         btn.TextSize = 12
+        btn.ZIndex = 11
         btn.Parent = tabFrames[tabName]
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
         local function apply()
@@ -755,6 +788,7 @@ local function CreateGUI()
         btn.TextColor3 = Color3.fromRGB(255,255,255)
         btn.Font = Enum.Font.Gotham
         btn.TextSize = 12
+        btn.ZIndex = 11
         btn.Parent = tabFrames[tabName]
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
         btn.MouseButton1Click:Connect(cb)
@@ -772,6 +806,7 @@ local function CreateGUI()
     farmSub.AutomaticSize = Enum.AutomaticSize.Y
     farmSub.BackgroundTransparency = 1
     farmSub.Visible = Config.FarmExpanded
+    farmSub.ZIndex = 10
     farmSub.Parent = farmScroll
     local subLayout = Instance.new("UIListLayout")
     subLayout.Padding = UDim.new(0, 4)
@@ -790,6 +825,7 @@ local function CreateGUI()
     weaponLabel.Font = Enum.Font.Gotham
     weaponLabel.TextSize = 12
     weaponLabel.TextXAlignment = Enum.TextXAlignment.Left
+    weaponLabel.ZIndex = 11
     weaponLabel.Parent = farmSub
 
     -- botoes de categoria: Soco, Espada, Arma, Fruta
@@ -809,8 +845,9 @@ local function CreateGUI()
     end
 
     local catRow = Instance.new("Frame")
-    catRow.Size = UDim2.new(1, -6, 0, 28)
+    catRow.Size = UDim2.new(1, -6, 0, 30)
     catRow.BackgroundTransparency = 1
+    catRow.ZIndex = 10
     catRow.Parent = farmSub
     local catRowLayout = Instance.new("UIGridLayout")
     catRowLayout.CellSize = UDim2.new(0.25, -2, 1, 0)
@@ -825,6 +862,7 @@ local function CreateGUI()
         b.TextColor3 = Color3.fromRGB(255,255,255)
         b.Font = Enum.Font.GothamBold
         b.TextSize = 11
+        b.ZIndex = 11
         b.Parent = catRow
         local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0,6); bc.Parent = b
         catButtons[cat] = b
@@ -840,7 +878,6 @@ local function CreateGUI()
 
     RefreshCatButtons()
 
-    -- distancia de seguranca (quao longe o player fica do NPC)
     local distLabel = Instance.new("TextLabel")
     distLabel.Size = UDim2.new(1, -6, 0, 16)
     distLabel.BackgroundTransparency = 1
@@ -849,6 +886,7 @@ local function CreateGUI()
     distLabel.Font = Enum.Font.Gotham
     distLabel.TextSize = 11
     distLabel.TextXAlignment = Enum.TextXAlignment.Left
+    distLabel.ZIndex = 11
     distLabel.Parent = farmSub
 
     local distInput = Instance.new("TextBox")
@@ -858,6 +896,7 @@ local function CreateGUI()
     distInput.TextColor3 = Color3.fromRGB(255,255,255)
     distInput.Font = Enum.Font.Gotham
     distInput.TextSize = 12
+    distInput.ZIndex = 11
     distInput.Parent = farmSub
     local diCorner = Instance.new("UICorner"); diCorner.CornerRadius = UDim.new(0,6); diCorner.Parent = distInput
     distInput.FocusLost:Connect(function()
@@ -878,6 +917,7 @@ local function CreateGUI()
     farmArrow.TextColor3 = Color3.fromRGB(255,255,255)
     farmArrow.Font = Enum.Font.GothamBold
     farmArrow.TextSize = 16
+    farmArrow.ZIndex = 12
     farmArrow.Parent = farmScroll
     local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0,6); faCorner.Parent = farmArrow
 
@@ -890,16 +930,16 @@ local function CreateGUI()
     farmArrow.MouseButton1Click:Connect(toggleFarmSub)
     farmArrow.TouchTap:Connect(toggleFarmSub)
 
-    -- Auto Farm toggle (master) com comportamento de ligar Auto Quest + Auto Arma.
-    -- Criado manualmente (sem AddToggle) para evitar duplo toggle no clique.
+    -- Auto Farm toggle (master) — criado manualmente para evitar duplo toggle
     local farmBtn = Instance.new("TextButton")
-    farmBtn.Size = UDim2.new(1, -34, 0, 30)
+    farmBtn.Size = UDim2.new(1, -36, 0, 32)
     farmBtn.Position = UDim2.new(0, 0, 0, 0)
     farmBtn.BackgroundColor3 = Config.AutoFarm and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
     farmBtn.Text = "Auto Farm: " .. (Config.AutoFarm and "ON" or "OFF")
     farmBtn.TextColor3 = Color3.fromRGB(255,255,255)
     farmBtn.Font = Enum.Font.Gotham
-    farmBtn.TextSize = 12
+    farmBtn.TextSize = 13
+    farmBtn.ZIndex = 11
     farmBtn.Parent = farmScroll
     local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0,6); fCorner.Parent = farmBtn
 
@@ -962,60 +1002,50 @@ local function CreateGUI()
 
     -- Minimize logic
     local minimized = false
-    local fullSize = UDim2.new(0, 280, 0, 420)
-    minBtn.MouseButton1Click:Connect(function()
-        minimized = not minimized
+    local fullSize = UDim2.new(0, 300, 0, 440)
+    local function setMinimized(value)
+        minimized = value
         Config.Minimized = minimized
         if minimized then
             content.Visible = false
-            main.Size = UDim2.new(0, 280, 0, 36)
+            main.Size = UDim2.new(0, 300, 0, 36)
             minBtn.Text = "+"
         else
             content.Visible = true
             main.Size = fullSize
             minBtn.Text = "-"
         end
-    end)
-    minBtn.TouchTap:Connect(function()
-        minimized = not minimized
-        Config.Minimized = minimized
-        if minimized then
-            content.Visible = false
-            main.Size = UDim2.new(0, 280, 0, 36)
-            minBtn.Text = "+"
-        else
-            content.Visible = true
-            main.Size = fullSize
-            minBtn.Text = "-"
-        end
-    end)
+    end
+    minBtn.MouseButton1Click:Connect(function() setMinimized(not minimized) end)
+    minBtn.TouchTap:Connect(function() setMinimized(not minimized) end)
 
-    -- Drag (mouse + touch)
-    local dragging, dragStart, startPos
-    local function beginDrag(input)
+    -- Drag (mouse + touch) na title bar
+    local dragging = false
+    local dragStart, startPos
+
+    titleBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
             startPos = main.Position
         end
-    end
-    local function updateDrag(input)
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
             main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
-    end
-    local function endDrag(input)
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = false
         end
-    end
-    titleBar.InputBegan:Connect(beginDrag)
-    UserInputService.InputChanged:Connect(updateDrag)
-    UserInputService.InputEnded:Connect(endDrag)
+    end)
 
     ShowTab("Farm")
 end
 
 CreateGUI()
-print("[Combo2X] Blox Fruits script v4 carregado.")
+print("[Combo2X] Blox Fruits script v5 carregado.")
