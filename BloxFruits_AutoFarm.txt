@@ -1,16 +1,17 @@
 --[[
-  Blox Fruits — Auto Farm Script (v6)
+  Blox Fruits — Auto Farm Script (v7)
   Linguagem: Luau (Roblox)
   Alvo: Blox Fruits (Roblox)
   Uso: cole em um executor (Synapse, Krnl, Fluxus, etc.)
   Autor: Combo2X
-  Versao: 6.0
+  Versao: 7.0
 
-  Correcoes v6:
-    - Layout da aba Farm refeito: botao Auto Farm + seta na mesma linha, sub-menu abaixo (sem sobrepor)
-    - TODOS os toggles aparecem e funcionam de forma independente (clique + touch)
+  Correcoes v7:
+    - GUI reescrita sem AutomaticSize/AutomaticCanvasSize (propriedades novas que falham em executores antigos e faziam os botoes somarem)
+    - CanvasSize fixo nas abas; botoes aparecem em Farm, Combat, Teleport, Visual e Misc
+    - TODOS os toggles com proprio handler (clique + TouchTap), ligam/desligam de verdade e nao afetam outras opcoes
     - Arrastre da GUI: title bar (mouse + touch) robusto
-    - Minimizar (- / +): esconde/restaura o conteudo e enche a janela
+    - Minimizar (- / +): esconde/restaura o conteudo e encolhe a janela
     - Tema roxo, abas Farm / Combat / Teleport / Visual / Misc
     - Auto Farm master: liga Auto Quest + Auto Hack Arma; desligaveis individualmente pela seta
     - Selecao de arma: Soco | Espada | Arma | Fruta (apenas 4 categorias)
@@ -31,6 +32,10 @@ local VirtualUser = game:GetService("VirtualUser")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 
 local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+    repeat task.wait() until Players.LocalPlayer
+    LocalPlayer = Players.LocalPlayer
+end
 
 -- ===================== ESTADO DE PERSONAGEM =====================
 local Character, Humanoid, HumanoidRootPart
@@ -233,7 +238,7 @@ local function AttackTarget(target)
 
     local category = Config.AutoFarmWeapon or "Soco"
 
-    -- posicao de seguranca: na frente do NPC, a FarmDistance de distancia (nunca acima do HitRange)
+    -- posicao de seguranca: a FarmDistance de distancia (nunca acima do HitRange)
     local safeDist = math.min(Config.FarmDistance, Config.HitRange - 2)
     local dir = (thrp.Position - hrp.Position).Unit
     if dir.Magnitude == 0 then dir = Vector3.new(1, 0, 0) end
@@ -736,8 +741,7 @@ local function CreateGUI()
         scroll.BackgroundTransparency = 1
         scroll.BorderSizePixel = 0
         scroll.ScrollBarThickness = 4
-        scroll.CanvasSize = UDim2.new(0,0,0,0)
-        scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        scroll.CanvasSize = UDim2.new(0, 0, 0, 800)
         scroll.Visible = false
         scroll.ZIndex = 10
         scroll.Parent = tabContainer
@@ -800,15 +804,45 @@ local function CreateGUI()
     -- ---------- FARM TAB ----------
     local farmScroll = tabFrames["Farm"]
 
-    -- container da seta (sub-opcoes do auto farm)
+    -- linha do header do Auto Farm: botao + seta na mesma linha (nao sobrepoem)
+    local farmHeader = Instance.new("Frame")
+    farmHeader.Name = "FarmHeader"
+    farmHeader.Size = UDim2.new(1, -6, 0, 34)
+    farmHeader.BackgroundTransparency = 1
+    farmHeader.ZIndex = 10
+    farmHeader.Parent = farmScroll
+
+    local farmBtn = Instance.new("TextButton")
+    farmBtn.Size = UDim2.new(1, -34, 1, 0)
+    farmBtn.Position = UDim2.new(0, 0, 0, 0)
+    farmBtn.BackgroundColor3 = Config.AutoFarm and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+    farmBtn.Text = "Auto Farm: " .. (Config.AutoFarm and "ON" or "OFF")
+    farmBtn.TextColor3 = Color3.fromRGB(255,255,255)
+    farmBtn.Font = Enum.Font.Gotham
+    farmBtn.TextSize = 13
+    farmBtn.ZIndex = 11
+    farmBtn.Parent = farmHeader
+    local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0,6); fCorner.Parent = farmBtn
+
+    local farmArrow = Instance.new("TextButton")
+    farmArrow.Size = UDim2.new(0, 28, 1, 0)
+    farmArrow.Position = UDim2.new(1, -28, 0, 0)
+    farmArrow.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
+    farmArrow.Text = "▶"
+    farmArrow.TextColor3 = Color3.fromRGB(255,255,255)
+    farmArrow.Font = Enum.Font.GothamBold
+    farmArrow.TextSize = 16
+    farmArrow.ZIndex = 12
+    farmArrow.Parent = farmHeader
+    local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0,6); faCorner.Parent = farmArrow
+
+    -- container do sub-menu (fica abaixo do header, visivel so quando expandido)
     local farmSub = Instance.new("Frame")
     farmSub.Name = "FarmSub"
     farmSub.Size = UDim2.new(1, -6, 0, 0)
-    farmSub.AutomaticSize = Enum.AutomaticSize.Y
     farmSub.BackgroundTransparency = 1
-    farmSub.Visible = Config.FarmExpanded
+    farmSub.Visible = false
     farmSub.ZIndex = 10
-    farmSub.LayoutOrder = 2
     farmSub.Parent = farmScroll
     local subLayout = Instance.new("UIListLayout")
     subLayout.Padding = UDim.new(0, 4)
@@ -910,39 +944,6 @@ local function CreateGUI()
         distInput.Text = tostring(Config.FarmDistance)
     end)
 
-    -- linha do header do Auto Farm: botao + seta (mesma linha, nao sobrepoem)
-    local farmHeader = Instance.new("Frame")
-    farmHeader.Name = "FarmHeader"
-    farmHeader.Size = UDim2.new(1, -6, 0, 34)
-    farmHeader.BackgroundTransparency = 1
-    farmHeader.ZIndex = 10
-    farmHeader.LayoutOrder = 1
-    farmHeader.Parent = farmScroll
-
-    local farmBtn = Instance.new("TextButton")
-    farmBtn.Size = UDim2.new(1, -34, 1, 0)
-    farmBtn.Position = UDim2.new(0, 0, 0, 0)
-    farmBtn.BackgroundColor3 = Config.AutoFarm and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
-    farmBtn.Text = "Auto Farm: " .. (Config.AutoFarm and "ON" or "OFF")
-    farmBtn.TextColor3 = Color3.fromRGB(255,255,255)
-    farmBtn.Font = Enum.Font.Gotham
-    farmBtn.TextSize = 13
-    farmBtn.ZIndex = 11
-    farmBtn.Parent = farmHeader
-    local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0,6); fCorner.Parent = farmBtn
-
-    local farmArrow = Instance.new("TextButton")
-    farmArrow.Size = UDim2.new(0, 28, 1, 0)
-    farmArrow.Position = UDim2.new(1, -28, 0, 0)
-    farmArrow.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
-    farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
-    farmArrow.TextColor3 = Color3.fromRGB(255,255,255)
-    farmArrow.Font = Enum.Font.GothamBold
-    farmArrow.TextSize = 16
-    farmArrow.ZIndex = 12
-    farmArrow.Parent = farmHeader
-    local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0,6); faCorner.Parent = farmArrow
-
     local function applyFarmBtn()
         SetToggleBtn(farmBtn, "AutoFarm", "Auto Farm")
         SetToggleBtn(subQuestBtn, "AutoQuest", "Auto Quest")
@@ -1010,7 +1011,7 @@ local function CreateGUI()
     end)
 
     -- Minimize logic
-    local minimized = false
+    local minimized = Config.Minimized or false
     local fullSize = UDim2.new(0, 320, 0, 460)
     local function setMinimized(value)
         minimized = value
@@ -1025,6 +1026,7 @@ local function CreateGUI()
             minBtn.Text = "-"
         end
     end
+    setMinimized(minimized)
     minBtn.MouseButton1Click:Connect(function() setMinimized(not minimized) end)
     minBtn.TouchTap:Connect(function() setMinimized(not minimized) end)
 
@@ -1058,4 +1060,4 @@ local function CreateGUI()
 end
 
 CreateGUI()
-print("[Combo2X] Blox Fruits script v6 carregado.")
+print("[Combo2X] Blox Fruits script v7 carregado.")
