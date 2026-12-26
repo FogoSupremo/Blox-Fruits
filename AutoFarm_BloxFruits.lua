@@ -29,6 +29,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 if not LocalPlayer then
@@ -1212,40 +1213,6 @@ local function createButtonRow(text, callback, parent)
     return btn
 end
 
--- ---------- Auto Farm (master) ----------
-local farmRow = create("Frame", {
-    Size = UDim2.new(1, -4, 0, 40),
-    BackgroundColor3 = C.Row,
-    BorderSizePixel = 0,
-    Parent = Container,
-})
-create("UICorner", { CornerRadius = UDim.new(0, 6) }, farmRow)
-
-local farmLabel = create("TextLabel", {
-    Size = UDim2.new(0, 150, 1, 0),
-    Position = UDim2.new(0, 10, 0, 0),
-    BackgroundTransparency = 1,
-    Text = "Auto Farm",
-    TextColor3 = C.Text,
-    Font = Enum.Font.GothamBold,
-    TextSize = 14,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Parent = farmRow,
-})
-
-local farmToggle = create("TextButton", {
-    Size = UDim2.new(0, 100, 0, 26),
-    Position = UDim2.new(1, -110, 0, 7),
-    BackgroundColor3 = C.Red,
-    Text = "○ DESLIGADO",
-    TextColor3 = Color3.new(1, 1, 1),
-    Font = Enum.Font.GothamBold,
-    TextSize = 13,
-    Parent = farmRow,
-})
-create("UICorner", { CornerRadius = UDim.new(0, 6) }, farmToggle)
-applyToggle(farmToggle, false)
-
 -- ---------- Abas diretas no menu principal (sem sub-menu da seta) ----------
 local tabBar = create("Frame", {
     Size = UDim2.new(1, -10, 0, 26),
@@ -1257,7 +1224,7 @@ create("UIListLayout", { Padding = UDim.new(0, 4), FillDirection = Enum.FillDire
 
 local tabContainer = create("ScrollingFrame", {
     Size = UDim2.new(1, -10, 0, 400),
-    Position = UDim2.new(0, 5, 0, 0),
+    Position = UDim2.new(0, 5, 0, 32),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -1270,7 +1237,7 @@ local tabContainer = create("ScrollingFrame", {
 local contents = {}
 for i = 1, 5 do
     local content = create("ScrollingFrame", {
-        Size = UDim2.new(1, 0, 1, 0),
+        Size = UDim2.new(1, -10, 1, 0),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -1330,25 +1297,6 @@ end
 -- Inicializa a aba 1 (Farm)
 tabs[1].fn()
 
-farmToggle.MouseButton1Click:Connect(function()
-    local v = not CFG.AutoFarm
-    CFG.AutoFarm = v
-    applyToggle(farmToggle, v)
-    if v then
-        -- Ao ligar o Auto Farm, as opções que dependem de matar NPC ligam sozinhas
-        CFG.AutoAura = true
-        CFG.AutoQuest = true
-        CFG.AutoKill = true
-        local b = State.FarmBtns
-        if b.AutoAura then applyToggle(b.AutoAura, true) end
-        if b.AutoQuest then applyToggle(b.AutoQuest, true) end
-        if b.AutoKill then applyToggle(b.AutoKill, true) end
-        notify("Auto Farm ligado — Aura, Quest e Kill automáticos.", C.Green)
-    else
-        CFG.AutoBuso = false
-        notify("Auto Farm desligado.", C.TextDim)
-    end
-end)
 
 --------------------------------------------------------------------------------
 -- CONSTRUTORES DE ABA
@@ -1362,6 +1310,60 @@ local function buildFarmTab(content)
             c:Destroy()
         end
     end
+
+    -- Master: Auto Farm (fica nesta aba; ao ligar, Aura/Quest/Kill ligam sozinhos)
+    local farmRow = create("Frame", {
+        Size = UDim2.new(1, -4, 0, 40),
+        BackgroundColor3 = C.Row,
+        BorderSizePixel = 0,
+        Parent = content,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, farmRow)
+
+    local farmLabel = create("TextLabel", {
+        Size = UDim2.new(0, 150, 1, 0),
+        Position = UDim2.new(0, 10, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Auto Farm",
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = farmRow,
+    })
+
+    local farmToggle = create("TextButton", {
+        Size = UDim2.new(0, 100, 0, 26),
+        Position = UDim2.new(1, -110, 0, 7),
+        BackgroundColor3 = C.Red,
+        Text = "○ DESLIGADO",
+        TextColor3 = Color3.new(1, 1, 1),
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        Parent = farmRow,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, farmToggle)
+    applyToggle(farmToggle, CFG.AutoFarm)
+
+    farmToggle.MouseButton1Click:Connect(function()
+        local v = not CFG.AutoFarm
+        CFG.AutoFarm = v
+        applyToggle(farmToggle, v)
+        if v then
+            -- Ao ligar o Auto Farm, as opções que dependem de matar NPC ligam sozinhas
+            CFG.AutoAura = true
+            CFG.AutoQuest = true
+            CFG.AutoKill = true
+            local b = State.FarmBtns
+            if b.AutoAura then applyToggle(b.AutoAura, true) end
+            if b.AutoQuest then applyToggle(b.AutoQuest, true) end
+            if b.AutoKill then applyToggle(b.AutoKill, true) end
+            notify("Auto Farm ligado — Aura, Quest e Kill automáticos.", C.Green)
+        else
+            CFG.AutoBuso = false
+            notify("Auto Farm desligado.", C.TextDim)
+        end
+    end)
 
     local btnAura = createToggleRow("Auto Aura (Armamento)", "AutoAura", content)
     local btnQuest = createToggleRow("Auto Quest (por nível)", "AutoQuest", content)
