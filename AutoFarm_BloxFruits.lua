@@ -11,6 +11,8 @@
 ║   • Auto Quest — missão de acordo com o nível do player         ║
 ║   • Seletor de arma/item para ataque                              ║
 ║   • Ataque a distância de segurança (não entra no alcance do NPC) ║
+║   • Voo acima do NPC (pairar fora do alcance de corpo a corpo)    ║
+║   • Alcance de soco aumentado (acerte o NPC de longe)             ║
 ╚═════════════════════════════════════════════════════════════════════╝
 
 Valores marcados com "-- FILL:" dependem da build atual do jogo e
@@ -52,6 +54,12 @@ local CFG = {
     SafeDistance = 28,
     -- Distância máxima para considerar um inimigo elegível ao farme
     MaxTargetDistance = 500,
+    -- Voar acima do NPC enquanto ataca (fica pairando, fora do alcance de corpo a corpo do NPC)
+    FlyAbove = false,
+    -- Altura em studs acima do NPC quando voando
+    FlyHeight = 30,
+    -- Alcance do soco: distância horizontal mantida do NPC ao atacar
+    HitRange = 30,
     -- Tecla do Armamento/Haki
     -- FILL: descobrir qual tecla ativa o Armament no jogo
     AuraKey = Enum.KeyCode.Y,
@@ -202,13 +210,13 @@ local function attackWith(tool)
     -- ReplicatedStorage.Remotes.CommF_:InvokeServer("Click", tool)
 end
 
--- Ponto de ataque: fica a SafeDistance do inimigo, de frente para ele
-local function safePosition(enemyRoot)
+-- Ponto de ataque: fica a HitRange do inimigo, de frente para ele
+local function safePosition(enemyRoot, distance)
     local hrp = getHRP()
     if not hrp or not enemyRoot then return CFrame.new(0, 0, 0) end
     local dir = hrp.Position - enemyRoot.Position
     if dir.Magnitude == 0 then dir = Vector3.new(1, 0, 0) else dir = dir.Unit end
-    return CFrame.new(enemyRoot.Position + dir * CFG.SafeDistance, enemyRoot.Position)
+    return CFrame.new(enemyRoot.Position + dir * (distance or CFG.HitRange), enemyRoot.Position)
 end
 
 --------------------------------------------------------------------------------
@@ -294,9 +302,18 @@ local function autoFarmLoop()
                 local root = enemy:FindFirstChild("HumanoidRootPart")
                 local hum = enemy:FindFirstChildOfClass("Humanoid")
                 local myHrp = getHRP()
+                local myHum = getHumanoid()
                 if root and hum and hum.Health > 0 and myHrp then
-                    if CFG.SafeDistanceAttack then
-                        myHrp.CFrame = safePosition(root)
+                    if CFG.FlyAbove and myHum then
+                        -- Fica voando acima do NPC, fora do alcance de corpo a corpo
+                        myHum.PlatformStand = true
+                        myHum.AutoRotate = false
+                        myHrp.CFrame = CFrame.new(
+                            root.Position + Vector3.new(0, CFG.FlyHeight, 0),
+                            root.Position
+                        )
+                    elseif CFG.SafeDistanceAttack then
+                        myHrp.CFrame = safePosition(root, CFG.HitRange)
                     else
                         myHrp.CFrame = CFrame.new(root.Position + Vector3.new(0, 4, 0), root.Position)
                     end
@@ -304,9 +321,22 @@ local function autoFarmLoop()
                     equipTool(tool)
                     attackWith(getEquippedTool())
                 end
+            else
+                -- Sem alvo: solta controles de voo
+                local myHum = getHumanoid()
+                if myHum then
+                    myHum.PlatformStand = false
+                    myHum.AutoRotate = true
+                end
             end
             task.wait(CFG.AttackInterval)
         else
+            -- Auto Farm desligado: restaura controles normais do personagem
+            local myHum = getHumanoid()
+            if myHum then
+                myHum.PlatformStand = false
+                myHum.AutoRotate = true
+            end
             task.wait(0.2)
         end
     end
@@ -674,6 +704,83 @@ local function openSubMenu()
     createToggleRow("Auto Aura (Armamento)", "AutoAura", sContainer)
     createToggleRow("Auto Quest (por nível)", "AutoQuest", sContainer)
     createToggleRow("Ataque à distância segura", "SafeDistanceAttack", sContainer)
+    createToggleRow("Voar acima do NPC", "FlyAbove", sContainer)
+
+    -- Altura do voo (studs acima do NPC)
+    local flyHeightRow = create("Frame", {
+        Size = UDim2.new(1, -4, 0, 40),
+        BackgroundColor3 = C.Row,
+        BorderSizePixel = 0,
+        Parent = sContainer,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, flyHeightRow)
+    create("TextLabel", {
+        Size = UDim2.new(0, 140, 1, 0),
+        Position = UDim2.new(0, 10, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Altura do voo (studs):",
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = flyHeightRow,
+    })
+    local flyHeightBox = create("TextBox", {
+        Size = UDim2.new(0, 70, 0, 24),
+        Position = UDim2.new(1, -80, 0, 8),
+        BackgroundColor3 = C.Background,
+        Text = tostring(CFG.FlyHeight),
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        Parent = flyHeightRow,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 4) }, flyHeightBox)
+    flyHeightBox.FocusLost:Connect(function()
+        local v = tonumber(flyHeightBox.Text)
+        if v and v > 0 then
+            CFG.FlyHeight = v
+        end
+        flyHeightBox.Text = tostring(CFG.FlyHeight)
+    end)
+
+    -- Alcance do soco (studs)
+    local hitRangeRow = create("Frame", {
+        Size = UDim2.new(1, -4, 0, 40),
+        BackgroundColor3 = C.Row,
+        BorderSizePixel = 0,
+        Parent = sContainer,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, hitRangeRow)
+    create("TextLabel", {
+        Size = UDim2.new(0, 140, 1, 0),
+        Position = UDim2.new(0, 10, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Alcance do soco (studs):",
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = hitRangeRow,
+    })
+    local hitRangeBox = create("TextBox", {
+        Size = UDim2.new(0, 70, 0, 24),
+        Position = UDim2.new(1, -80, 0, 8),
+        BackgroundColor3 = C.Background,
+        Text = tostring(CFG.HitRange),
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        Parent = hitRangeRow,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 4) }, hitRangeBox)
+    hitRangeBox.FocusLost:Connect(function()
+        local v = tonumber(hitRangeBox.Text)
+        if v and v > 0 then
+            CFG.HitRange = v
+        end
+        hitRangeBox.Text = tostring(CFG.HitRange)
+    end)
 
     -- Seletor de arma/item
     local weaponRow = create("Frame", {
