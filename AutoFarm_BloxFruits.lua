@@ -7,12 +7,12 @@
 ║                                                                   ║
 ║  Recursos:                                                        ║
 ║   • Auto Farm com sub-menu (seta ao lado da opção)                ║
+║   • Voo automático acima do NPC (sem opção de ligar/desligar)     ║
+║   • Alcance de soco aumentado (acerte o NPC de longe)             ║
 ║   • Auto Aura — Armamento (Haki)                                  ║
 ║   • Auto Quest — missão de acordo com o nível do player         ║
+║   • Auto Kill — ataca o NPC sozinho com o item selecionado        ║
 ║   • Seletor de arma/item para ataque                              ║
-║   • Ataque a distância de segurança (não entra no alcance do NPC) ║
-║   • Voo acima do NPC (pairar fora do alcance de corpo a corpo)    ║
-║   • Alcance de soco aumentado (acerte o NPC de longe)             ║
 ╚═════════════════════════════════════════════════════════════════════╝
 
 Valores marcados com "-- FILL:" dependem da build atual do jogo e
@@ -44,6 +44,7 @@ local CFG = {
     -- Sub-opções do Auto Farm (funcionam apenas enquanto o master estiver ligado)
     AutoAura = false,
     AutoQuest = false,
+    AutoKill = true,                 -- não pode ser desligado enquanto estiver farmando
     SafeDistanceAttack = true,
     -- Pasta do Workspace que contém os NPCs inimigos
     -- FILL: abrir o Explorer do jogo (ex. Dex Explorer) e localizar a pasta que
@@ -54,9 +55,7 @@ local CFG = {
     SafeDistance = 28,
     -- Distância máxima para considerar um inimigo elegível ao farme
     MaxTargetDistance = 500,
-    -- Voar acima do NPC enquanto ataca (fica pairando, fora do alcance de corpo a corpo do NPC)
-    FlyAbove = false,
-    -- Altura em studs acima do NPC quando voando
+    -- Altura em studs acima do NPC quando voando (voo é automático, sem toggle)
     FlyHeight = 30,
     -- Alcance do soco: distância horizontal mantida do NPC ao atacar
     HitRange = 30,
@@ -87,6 +86,8 @@ local State = {
     SubMenu = nil,
     SubOpen = false,
     DropFrame = nil,
+    HoverTarget = nil,               -- alvo atual sobre o qual o player pair/voa
+    SubMenuBtns = {},                -- referências aos toggles do sub-menu
 }
 
 --------------------------------------------------------------------------------
@@ -220,6 +221,18 @@ local function safePosition(enemyRoot, distance)
 end
 
 --------------------------------------------------------------------------------
+-- NOTIFICAÇÃO / STATUS
+--------------------------------------------------------------------------------
+local function notify(text, color)
+    pcall(function()
+        if StatusLabel then
+            StatusLabel.Text = text
+            StatusLabel.TextColor3 = color or C.TextDim
+        end
+    end)
+end
+
+--------------------------------------------------------------------------------
 -- AUTO AURA (ARMAMENTO)
 --------------------------------------------------------------------------------
 local function isAuraActive()
@@ -294,6 +307,32 @@ local function startThread(name, fn)
     State.Threads[name] = task.spawn(fn)
 end
 
+-- Voo contínuo acima do alvo: posiciona o player pairando (não teleporte único).
+-- Roda a cada frame via Heartbeat enquanto houver alvo e Auto Farm ligado.
+local function hoverLoop()
+    while true do
+        if CFG.AutoFarm and State.HoverTarget then
+            local root = State.HoverTarget:FindFirstChild("HumanoidRootPart")
+            local myHum = getHumanoid()
+            local myHrp = getHRP()
+            if root and myHum and myHrp then
+                myHum.PlatformStand = true
+                myHum.AutoRotate = false
+                local tp = root.Position
+                myHrp.CFrame = CFrame.new(tp + Vector3.new(0, CFG.FlyHeight, 0), tp)
+            end
+        else
+            -- Sem alvo ou farm desligado: devolve controles normais ao personagem
+            local myHum = getHumanoid()
+            if myHum then
+                myHum.PlatformStand = false
+                myHum.AutoRotate = true
+            end
+        end
+        task.wait()
+    end
+end
+
 local function autoFarmLoop()
     while true do
         if CFG.AutoFarm then
@@ -301,55 +340,54 @@ local function autoFarmLoop()
             if enemy then
                 local root = enemy:FindFirstChild("HumanoidRootPart")
                 local hum = enemy:FindFirstChildOfClass("Humanoid")
-                local myHrp = getHRP()
-                local myHum = getHumanoid()
-                if root and hum and hum.Health > 0 and myHrp then
-                    if CFG.FlyAbove and myHum then
-                        -- Fica voando acima do NPC, fora do alcance de corpo a corpo
-                        myHum.PlatformStand = true
-                        myHum.AutoRotate = false
-                        myHrp.CFrame = CFrame.new(
-                            root.Position + Vector3.new(0, CFG.FlyHeight, 0),
-                            root.Position
-                        )
-                    elseif CFG.SafeDistanceAttack then
+                if root and hum and hum.Health > 0 then
+                    -- Mantém o player pairando acima do alvo (voo contínuo)
+                    State.HoverTarget = enemy
+                    local myHrp = getHRP()
+                    if myHrp then
+                        -- Posiciona no alcance de soco (HitRange), de frente para o NPC
                         myHrp.CFrame = safePosition(root, CFG.HitRange)
-                    else
-                        myHrp.CFrame = CFrame.new(root.Position + Vector3.new(0, 4, 0), root.Position)
                     end
+                    -- Auto Kill: ataca com o item selecionado
                     local tool = CFG.Weapon or getEquippedTool()
                     equipTool(tool)
                     attackWith(getEquippedTool())
+                else
+                    State.HoverTarget = nil
                 end
             else
-                -- Sem alvo: solta controles de voo
-                local myHum = getHumanoid()
-                if myHum then
-                    myHum.PlatformStand = false
-                    myHum.AutoRotate = true
-                end
+                State.HoverTarget = nil
             end
             task.wait(CFG.AttackInterval)
         else
-            -- Auto Farm desligado: restaura controles normais do personagem
-            local myHum = getHumanoid()
-            if myHum then
-                myHum.PlatformStand = false
-                myHum.AutoRotate = true
-            end
+            State.HoverTarget = nil
             task.wait(0.2)
         end
     end
 end
 
 local function autoAuraLoop()
+    local failStreak = 0
     while true do
         if CFG.AutoFarm and CFG.AutoAura then
             if not isAuraActive() then
                 pressAuraKey()
+                failStreak = failStreak + 1
+                -- Se mesmo após tentativas o Armamento não estiver ativo,
+                -- o player não tem a aura: avisa e desliga a opção sozinho.
+                if failStreak >= 3 then
+                    notify("Sem Armamento detectado. Auto Aura desligado.", C.Red)
+                    CFG.AutoAura = false
+                    local btn = State.SubMenuBtns.AutoAura
+                    if btn then applyToggle(btn, false) end
+                    failStreak = 0
+                end
+            else
+                failStreak = 0
             end
             task.wait(CFG.AuraInterval)
         else
+            failStreak = 0
             task.wait(0.2)
         end
     end
@@ -440,7 +478,7 @@ create("UICorner", { CornerRadius = UDim.new(0, 10) }, OpenButton)
 -- Janela principal
 local MainFrame = create("Frame", {
     Name = "Main",
-    Size = UDim2.new(0, 340, 0, 520),
+    Size = UDim2.new(0, 340, 0, 560),
     Position = UDim2.new(0, 120, 0, 110),
     BackgroundColor3 = C.Panel,
     BorderSizePixel = 0,
@@ -548,7 +586,8 @@ local function applyToggle(btn, value)
 end
 
 -- Cria uma linha: rótulo + botão toggle vinculado a CFG[field]
-local function createToggleRow(text, field, parent)
+-- canToggle (opcional): função que retorna se o clique é permitido.
+local function createToggleRow(text, field, parent, canToggle)
     parent = parent or Container
     local row = create("Frame", {
         Size = UDim2.new(1, -4, 0, 40),
@@ -585,6 +624,7 @@ local function createToggleRow(text, field, parent)
     local value = CFG[field]
     applyToggle(btn, value)
     btn.MouseButton1Click:Connect(function()
+        if canToggle and not canToggle() then return end
         value = not value
         CFG[field] = value
         applyToggle(btn, value)
@@ -638,10 +678,32 @@ local arrowBtn = create("TextButton", {
 })
 create("UICorner", { CornerRadius = UDim.new(0, 6) }, arrowBtn)
 
+local function refreshSubButtons()
+    -- nada a fazer aqui; os botões são guardados ao abrir o sub-menu
+end
+
+local function syncSubMenuButtons()
+    local b = State.SubMenuBtns
+    if not b then return end
+    if b.AutoAura then applyToggle(b.AutoAura, CFG.AutoAura) end
+    if b.AutoQuest then applyToggle(b.AutoQuest, CFG.AutoQuest) end
+    if b.AutoKill then applyToggle(b.AutoKill, CFG.AutoKill) end
+end
+
 farmToggle.MouseButton1Click:Connect(function()
     local v = not CFG.AutoFarm
     CFG.AutoFarm = v
     applyToggle(farmToggle, v)
+    if v then
+        -- Ao ligar o Auto Farm, as opções que dependem de matar NPC ligam sozinhas
+        CFG.AutoAura = true
+        CFG.AutoQuest = true
+        CFG.AutoKill = true
+        syncSubMenuButtons()
+        notify("Auto Farm ligado — Aura, Quest e Kill automáticos.", C.Green)
+    else
+        notify("Auto Farm desligado.", C.TextDim)
+    end
 end)
 
 -- ---------- Sub-menu (abre ao clicar na seta) ----------
@@ -652,6 +714,7 @@ local function closeSubMenu()
     end
     State.SubOpen = false
     arrowBtn.Text = "▶"
+    State.SubMenuBtns = {}
 end
 
 local function openSubMenu()
@@ -663,7 +726,7 @@ local function openSubMenu()
     local size = MainFrame.AbsoluteSize
     local sub = create("Frame", {
         Name = "SubMenu",
-        Size = UDim2.new(0, 250, 0, 320),
+        Size = UDim2.new(0, 250, 0, 360),
         Position = UDim2.new(0, abs.X + size.X + 12, 0, abs.Y),
         BackgroundColor3 = C.Panel,
         BorderSizePixel = 0,
@@ -701,12 +764,18 @@ local function openSubMenu()
     create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, sContainer)
     create("UIPadding", { PaddingTop = UDim.new(0, 2) }, sContainer)
 
-    createToggleRow("Auto Aura (Armamento)", "AutoAura", sContainer)
-    createToggleRow("Auto Quest (por nível)", "AutoQuest", sContainer)
+    local btnAura = createToggleRow("Auto Aura (Armamento)", "AutoAura", sContainer)
+    local btnQuest = createToggleRow("Auto Quest (por nível)", "AutoQuest", sContainer)
+    -- Auto Kill: não pode ser desligado enquanto o Auto Farm estiver ligado
+    local btnKill = createToggleRow("Auto Kill (mata NPC)", "AutoKill", sContainer, function()
+        return not CFG.AutoFarm
+    end)
     createToggleRow("Ataque à distância segura", "SafeDistanceAttack", sContainer)
-    createToggleRow("Voar acima do NPC", "FlyAbove", sContainer)
 
-    -- Altura do voo (studs acima do NPC)
+    State.SubMenuBtns = { AutoAura = btnAura, AutoQuest = btnQuest, AutoKill = btnKill }
+    syncSubMenuButtons()
+
+    -- Altura do voo (studs acima do NPC) — voo é automático, só a altura se ajusta
     local flyHeightRow = create("Frame", {
         Size = UDim2.new(1, -4, 0, 40),
         BackgroundColor3 = C.Row,
@@ -963,10 +1032,13 @@ startThread("Status", function()
             hasTarget = getNearestEnemy() ~= nil
         end)
         StatusLabel.Text = string.format(
-            "Inimigos: %d | Alvo: %s | Auto Farm: %s",
+            "Inimigos: %d | Alvo: %s | Farm: %s | Aura: %s | Quest: %s | Kill: %s",
             n,
             hasTarget and "sim" or "não",
-            CFG.AutoFarm and "ON" or "OFF"
+            CFG.AutoFarm and "ON" or "OFF",
+            CFG.AutoAura and "ON" or "OFF",
+            CFG.AutoQuest and "ON" or "OFF",
+            CFG.AutoKill and "ON" or "OFF"
         )
         task.wait(1)
     end
@@ -975,6 +1047,7 @@ end)
 --------------------------------------------------------------------------------
 -- INICIAR LOOPS
 --------------------------------------------------------------------------------
+startThread("Hover", hoverLoop)
 startThread("AutoFarm", autoFarmLoop)
 startThread("AutoAura", autoAuraLoop)
 startThread("AutoQuest", autoQuestLoop)
