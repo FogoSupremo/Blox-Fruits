@@ -6,7 +6,7 @@
 ║  Alvo: Blox Fruits                                                ║
 ║                                                                   ║
 ║  Recursos:                                                        ║
-║   • Auto Farm com sub-menu móvel (seta ao lado da opção)          ║
+║   • Abas diretas no menu principal (sem sub-menu da seta)         ║
 ║   • Voo automático acima do NPC (sem toggle de voo)               ║
 ║   • Alcance de soco aumentado (HitRange)                          ║
 ║   • Auto Aura (Armamento) — avisa e desliga sozinho se não houver ║
@@ -176,14 +176,11 @@ CFG.MaterialMobs = {
 --------------------------------------------------------------------------------
 local State = {
     Threads = {},
-    SubMenu = nil,
-    SubOpen = false,
     DropFrame = nil,
     HoverTarget = nil,
     HoverDir = Vector3.new(1, 0, 0),
-    SubMenuBtns = {},
+    FarmBtns = {},
     TabButtons = {},
-    TabContents = {},
     ActiveTab = 1,
     WalkSpeedConn = nil,
     VisionOld = nil,
@@ -504,7 +501,7 @@ local function autoAuraLoop()
                 if failStreak >= 3 then
                     notify("Sem Armamento detectado. Auto Aura desligado.", Color3.fromRGB(220, 60, 60))
                     CFG.AutoAura = false
-                    local btn = State.SubMenuBtns.AutoAura
+                    local btn = State.FarmBtns.AutoAura
                     if btn then
                         btn.Text = "○ DESLIGADO"
                         btn.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
@@ -1215,7 +1212,7 @@ local function createButtonRow(text, callback, parent)
     return btn
 end
 
--- ---------- Auto Farm (master + seta do sub-menu) ----------
+-- ---------- Auto Farm (master) ----------
 local farmRow = create("Frame", {
     Size = UDim2.new(1, -4, 0, 40),
     BackgroundColor3 = C.Row,
@@ -1237,8 +1234,8 @@ local farmLabel = create("TextLabel", {
 })
 
 local farmToggle = create("TextButton", {
-    Size = UDim2.new(0, 90, 0, 26),
-    Position = UDim2.new(1, -140, 0, 7),
+    Size = UDim2.new(0, 100, 0, 26),
+    Position = UDim2.new(1, -110, 0, 7),
     BackgroundColor3 = C.Red,
     Text = "○ DESLIGADO",
     TextColor3 = Color3.new(1, 1, 1),
@@ -1249,25 +1246,89 @@ local farmToggle = create("TextButton", {
 create("UICorner", { CornerRadius = UDim.new(0, 6) }, farmToggle)
 applyToggle(farmToggle, false)
 
-local arrowBtn = create("TextButton", {
-    Size = UDim2.new(0, 34, 0, 26),
-    Position = UDim2.new(1, -40, 0, 7),
-    BackgroundColor3 = C.Accent,
-    Text = "▶",
-    TextColor3 = Color3.new(1, 1, 1),
-    Font = Enum.Font.GothamBold,
-    TextSize = 14,
-    Parent = farmRow,
+-- ---------- Abas diretas no menu principal (sem sub-menu da seta) ----------
+local tabBar = create("Frame", {
+    Size = UDim2.new(1, -10, 0, 26),
+    Position = UDim2.new(0, 5, 0, 0),
+    BackgroundTransparency = 1,
+    Parent = Container,
 })
-create("UICorner", { CornerRadius = UDim.new(0, 6) }, arrowBtn)
+create("UIListLayout", { Padding = UDim.new(0, 4), FillDirection = Enum.FillDirection.Horizontal }, tabBar)
 
-local function syncSubMenuButtons()
-    local b = State.SubMenuBtns
-    if not b then return end
-    if b.AutoAura then applyToggle(b.AutoAura, CFG.AutoAura) end
-    if b.AutoQuest then applyToggle(b.AutoQuest, CFG.AutoQuest) end
-    if b.AutoKill then applyToggle(b.AutoKill, CFG.AutoKill) end
+local tabContainer = create("ScrollingFrame", {
+    Size = UDim2.new(1, -10, 0, 400),
+    Position = UDim2.new(0, 5, 0, 0),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollBarThickness = 4,
+    ScrollBarImageColor3 = C.Accent,
+    Parent = Container,
+})
+
+local contents = {}
+for i = 1, 5 do
+    local content = create("ScrollingFrame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = C.Accent,
+        Visible = i == 1,
+        Parent = tabContainer,
+    })
+    create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, content)
+    create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 4) }, content)
+    contents[i] = content
 end
+
+local tabs = {
+    { name = "Farm",    fn = function() buildFarmTab(contents[1]) end },
+    { name = "Combate", fn = function() buildCombatTab(contents[2]) end },
+    { name = "Itens",   fn = function() buildItemsTab(contents[3]) end },
+    { name = "Player",  fn = function() buildPlayerTab(contents[4]) end },
+    { name = "Servidor",fn = function() buildServerTab(contents[5]) end },
+}
+
+local function showTab(index)
+    State.ActiveTab = index
+    for i, btn in ipairs(State.TabButtons) do
+        if i == index then
+            btn.BackgroundColor3 = C.Accent
+            btn.Text = "■ " .. tabs[i].name
+        else
+            btn.BackgroundColor3 = C.Row
+            btn.Text = tabs[i].name
+        end
+    end
+    for i, content in ipairs(contents) do
+        content.Visible = i == index
+    end
+end
+
+for i, t in ipairs(tabs) do
+    local b = create("TextButton", {
+        Size = UDim2.new(0, 58, 1, 0),
+        BackgroundColor3 = (i == 1) and C.Accent or C.Row,
+        Text = (i == 1) and ("■ " .. t.name) or t.name,
+        TextColor3 = Color3.new(1, 1, 1),
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        Parent = tabBar,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 4) }, b)
+    State.TabButtons[i] = b
+    b.MouseButton1Click:Connect(function()
+        showTab(i)
+        t.fn()
+    end)
+end
+
+-- Inicializa a aba 1 (Farm)
+tabs[1].fn()
 
 farmToggle.MouseButton1Click:Connect(function()
     local v = not CFG.AutoFarm
@@ -1278,169 +1339,14 @@ farmToggle.MouseButton1Click:Connect(function()
         CFG.AutoAura = true
         CFG.AutoQuest = true
         CFG.AutoKill = true
-        syncSubMenuButtons()
+        local b = State.FarmBtns
+        if b.AutoAura then applyToggle(b.AutoAura, true) end
+        if b.AutoQuest then applyToggle(b.AutoQuest, true) end
+        if b.AutoKill then applyToggle(b.AutoKill, true) end
         notify("Auto Farm ligado — Aura, Quest e Kill automáticos.", C.Green)
     else
         CFG.AutoBuso = false
         notify("Auto Farm desligado.", C.TextDim)
-    end
-end)
-
--- ---------- Sub-menu (abre ao clicar na seta; é móvel; tem abas) ----------
-local function closeSubMenu()
-    if State.SubMenu then
-        State.SubMenu:Destroy()
-        State.SubMenu = nil
-    end
-    State.SubOpen = false
-    arrowBtn.Text = "▶"
-    State.SubMenuBtns = {}
-    State.TabButtons = {}
-    State.TabContents = {}
-    State.ActiveTab = 1
-end
-
-local function openSubMenu()
-    closeSubMenu()
-    State.SubOpen = true
-    arrowBtn.Text = "▼"
-
-    local abs = MainFrame.AbsolutePosition
-    local size = MainFrame.AbsoluteSize
-    local sub = create("Frame", {
-        Name = "SubMenu",
-        Size = UDim2.new(0, 300, 0, 420),
-        Position = UDim2.new(0, abs.X + size.X + 12, 0, abs.Y),
-        BackgroundColor3 = C.Panel,
-        BorderSizePixel = 0,
-        Parent = ScreenGui,
-        ZIndex = 20,
-        Visible = true,
-    })
-    State.SubMenu = sub
-    create("UICorner", { CornerRadius = UDim.new(0, 8) }, sub)
-    create("UIStroke", { Color = C.Border, Thickness = 1 }, sub)
-    makeDraggable(sub) -- sub-menu também pode ser arrastado pela tela
-
-    create("TextLabel", {
-        Size = UDim2.new(1, -10, 0, 20),
-        Position = UDim2.new(0, 10, 0, 6),
-        BackgroundTransparency = 1,
-        Text = "Opções do Auto Farm",
-        TextColor3 = C.Accent,
-        Font = Enum.Font.GothamBold,
-        TextSize = 15,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        Parent = sub,
-    })
-
-    -- Barra de abas
-    local tabBar = create("Frame", {
-        Size = UDim2.new(1, -10, 0, 26),
-        Position = UDim2.new(0, 5, 0, 30),
-        BackgroundTransparency = 1,
-        Parent = sub,
-    })
-    create("UIListLayout", { Padding = UDim.new(0, 4), FillDirection = Enum.FillDirection.Horizontal }, tabBar)
-
-    local tabContainer = create("Frame", {
-        Size = UDim2.new(1, -10, 1, -62),
-        Position = UDim2.new(0, 5, 0, 60),
-        BackgroundTransparency = 1,
-        Parent = sub,
-    })
-
-    local tabs = {
-        { name = "Farm",    fn = function() buildFarmTab(tabContainer) end },
-        { name = "Combate", fn = function() buildCombatTab(tabContainer) end },
-        { name = "Itens",   fn = function() buildItemsTab(tabContainer) end },
-        { name = "Player",  fn = function() buildPlayerTab(tabContainer) end },
-        { name = "Servidor",fn = function() buildServerTab(tabContainer) end },
-    }
-
-    local contents = {}
-    for i, t in ipairs(tabs) do
-        local content = create("ScrollingFrame", {
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            CanvasSize = UDim2.new(0, 0, 0, 0),
-            AutomaticCanvasSize = Enum.AutomaticSize.Y,
-            ScrollBarThickness = 4,
-            ScrollBarImageColor3 = C.Accent,
-            Visible = i == 1,
-            Parent = tabContainer,
-        })
-        create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, content)
-        create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 4) }, content)
-        contents[i] = content
-    end
-
-    local function showTab(index)
-        State.ActiveTab = index
-        for i, btn in ipairs(State.TabButtons) do
-            if i == index then
-                btn.BackgroundColor3 = C.Accent
-                btn.Text = "■ " .. tabs[i].name
-            else
-                btn.BackgroundColor3 = C.Row
-                btn.Text = tabs[i].name
-            end
-        end
-        for i, content in ipairs(contents) do
-            content.Visible = i == index
-        end
-    end
-
-    for i, t in ipairs(tabs) do
-        local b = create("TextButton", {
-            Size = UDim2.new(0, 58, 1, 0),
-            BackgroundColor3 = (i == 1) and C.Accent or C.Row,
-            Text = (i == 1) and ("■ " .. t.name) or t.name,
-            TextColor3 = Color3.new(1, 1, 1),
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            Parent = tabBar,
-        })
-        create("UICorner", { CornerRadius = UDim.new(0, 4) }, b)
-        State.TabButtons[i] = b
-        b.MouseButton1Click:Connect(function()
-            showTab(i)
-            t.fn()
-        end)
-    end
-
-    -- Inicializa a aba 1 (Farm)
-    tabs[1].fn()
-
-    local subClose = create("TextButton", {
-        Size = UDim2.new(0, 24, 0, 24),
-        Position = UDim2.new(1, -30, 0, 6),
-        BackgroundColor3 = C.Red,
-        Text = "X",
-        TextColor3 = Color3.new(1, 1, 1),
-        Font = Enum.Font.GothamBold,
-        TextSize = 14,
-        Parent = sub,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 6) }, subClose)
-    subClose.MouseButton1Click:Connect(closeSubMenu)
-
-    -- Fecha o sub-menu se a janela principal for escondida
-    local conn
-    conn = MainFrame:GetPropertyChangedSignal("Visible"):Connect(function()
-        if not MainFrame.Visible then
-            closeSubMenu()
-            conn:Disconnect()
-        end
-    end)
-end
-
-arrowBtn.MouseButton1Click:Connect(function()
-    if State.SubOpen then
-        closeSubMenu()
-    else
-        openSubMenu()
     end
 end)
 
@@ -1568,8 +1474,7 @@ local function buildFarmTab(content)
         end
     end)
 
-    State.SubMenuBtns = { AutoAura = btnAura, AutoQuest = btnQuest, AutoKill = btnKill }
-    syncSubMenuButtons()
+    State.FarmBtns = { AutoAura = btnAura, AutoQuest = btnQuest, AutoKill = btnKill }
 end
 
 -- Aba Combate (Funções Dwac Hub: Fast Attack, Kill Aura, Auto Buso)
