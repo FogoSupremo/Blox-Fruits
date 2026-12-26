@@ -1,6 +1,6 @@
 --[[
-╔══════════════════════════════════════════════════════════════════════╗
-║  Blox Fruits — Auto Farm Suite                                    ║
+╔═════════════════════════════════════════════════════════════════════╗
+║  Blox Fruits — Auto Farm Suite (abas Dwac Hub)                    ║
 ║  Linguagem: Luau (Roblox)                                         ║
 ║  Runtime: executor de Roblox                                      ║
 ║  Alvo: Blox Fruits                                                ║
@@ -9,22 +9,26 @@
 ║   • Auto Farm com sub-menu móvel (seta ao lado da opção)          ║
 ║   • Voo automático acima do NPC (sem toggle de voo)               ║
 ║   • Alcance de soco aumentado (HitRange)                          ║
-║   • Auto Aura — Armamento (Haki)                                  ║
-║   • Auto Quest — missão de acordo com o nível                   ║
-║   • Auto Kill — ataca o NPC sozinho com o item selecionado        ║
-║   • Seletor de arma/item para ataque                              ║
-╚══════════════════════════════════════════════════════════════════════╝
+║   • Auto Aura (Armamento) — avisa e desliga sozinho se não houver ║
+║   • Auto Quest por nível (liga sozinho com o Auto Farm)           ║
+║   • Auto Kill — ataca o NPC com o item selecionado (não desliga)  ║
+║   • Abas com funções do Dwac Hub: Combate, Itens, Player, Servidor║
+╚═════════════════════════════════════════════════════════════════════╝
 
 Valores marcados com "-- FILL:" dependem da build atual do jogo e
-devem ser preenchidos antes de usar. Instruções no README.md deste projeto.
+devem ser preenchidos antes de usar. Instruções no README.md.
 --]]
 
+--------------------------------------------------------------------------------
+-- SERVIÇOS
+--------------------------------------------------------------------------------
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local TeleportService = game:GetService("TeleportService")
 
 local LocalPlayer = Players.LocalPlayer
 if not LocalPlayer then
@@ -34,6 +38,38 @@ if not LocalPlayer then
         LocalPlayer = Players.LocalPlayer
     end
 end
+
+--------------------------------------------------------------------------------
+-- REMOTES DO JOGO (estilo Dwac Hub)
+--------------------------------------------------------------------------------
+local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
+local CommF_ = ReplicatedStorage.Remotes:WaitForChild("CommF_")
+local Register_Attack = Net:WaitForChild("RE/RegisterAttack")
+local Register_Hit = Net:WaitForChild("RE/RegisterHit")
+local Quests = require(ReplicatedStorage:WaitForChild("Quests"))
+local GuideModule = require(ReplicatedStorage:WaitForChild("GuideModule"))
+
+-- Função SendHitsToServer (combat thread) — estilo Dwac Hub
+local function FastAttack_GetSendHits()
+    if not getsenv then return nil end
+    local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
+    if not playerScripts then return nil end
+    for _, s in ipairs(playerScripts:GetChildren()) do
+        if s:IsA("LocalScript") then
+            local ok, env = pcall(getsenv, s)
+            if ok and env and env._G and env._G.SendHitsToServer then
+                return env._G.SendHitsToServer
+            end
+        end
+    end
+    return nil
+end
+
+local FastAttack_combatThread = false
+pcall(function()
+    FastAttack_combatThread = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Flags")).COMBAT_REMOTE_THREAD or false
+end)
+local FastAttack_sendHits = nil
 
 --------------------------------------------------------------------------------
 -- CONFIGURAÇÃO (preencher os itens marcados com FILL — veja README.md)
@@ -47,8 +83,7 @@ local CFG = {
     AutoKill = true,                 -- não pode ser desligado enquanto estiver farmando
     SafeDistanceAttack = true,
     -- Pasta do Workspace que contém os NPCs inimigos
-    -- FILL: abrir o Explorer do jogo (ex. Dex Explorer) e localizar a pasta que
-    -- guarda os modelos de NPC. Nome típico: "Enemies".
+    -- FILL: nome da pasta que guarda os modelos de NPC. Típico: "Enemies".
     EnemiesFolderName = "Enemies",
     -- Distância máxima para considerar um inimigo elegível ao farme
     MaxTargetDistance = 500,
@@ -56,6 +91,8 @@ local CFG = {
     FlyHeight = 30,
     -- Alcance do soco: distância horizontal mantida do NPC ao atacar
     HitRange = 30,
+    -- Distância de segurança alternativa (studs)
+    SafeDistance = 28,
     -- Tecla do Armamento/Haki
     -- FILL: descobrir qual tecla ativa o Armament no jogo
     AuraKey = Enum.KeyCode.Y,
@@ -73,6 +110,65 @@ local CFG = {
         { min = 10, max = 19, name = "MonkeyQuest1" },
         { min = 20, max = 29, name = "GorillaQuest1" },
     },
+    -- Novas funções (abas Dwac Hub)
+    FastAttack = false,
+    KillAura = false,
+    AutoBuso = false,
+    AutoChest = false,
+    AutoMaterial = false,
+    SelectMaterial = "",
+    AutoBoss = false,
+    SelectBoss = "",
+    AutoStats = false,
+    SelectStats = "Melee",
+    WalkSpeed = false,
+    WalkSpeedValue = 150,
+    VisionHaki = false,
+}
+
+-- Chefes (posições extraídas da referência Dwac Hub)
+-- FILL: ajustar posições se a build do jogo tiver mapas diferentes.
+CFG.Bosses = {
+    { name = "The Gorilla King",   position = CFrame.new(-1128, 6, -451),   level = 20 },
+    { name = "Chef",               position = CFrame.new(-1131, 14, 4080),  level = 55 },
+    { name = "Yeti",               position = CFrame.new(1185, 106, -1518), level = 105 },
+    { name = "Vice Admiral",       position = CFrame.new(-4807, 21, 4360),  level = 130 },
+    { name = "Swan",               position = CFrame.new(5230, 4, 749),     level = 240 },
+    { name = "Magma Admiral",      position = CFrame.new(-5694, 18, 8735),  level = 350 },
+    { name = "Fishman Lord",       position = CFrame.new(61350, 31, 1095),  level = 425 },
+    { name = "Wysper",             position = CFrame.new(-7927, 5551, -637), level = 500 },
+    { name = "Thunder God",        position = CFrame.new(-7751, 5607, -2315), level = 575 },
+    { name = "Cyborg",             position = CFrame.new(6138, 10, 3939),   level = 675 },
+    { name = "Diamond",            position = CFrame.new(-1569, 199, -31),  level = 750 },
+    { name = "Jeremy",             position = CFrame.new(2316, 449, 787),   level = 850 },
+    { name = "Orbitus",            position = CFrame.new(-2086, 73, -4208), level = 925 },
+    { name = "Smoke Admiral",      position = CFrame.new(-5078, 24, -5352), level = 1150 },
+    { name = "Awakened Ice Admiral", position = CFrame.new(6473, 297, -6944), level = 1400 },
+    { name = "Tide Keeper",        position = CFrame.new(-3711, 77, -11469), level = 1475 },
+    { name = "Stone",              position = CFrame.new(-1049, 40, 6791),  level = 1550 },
+    { name = "Hydra Leader",       position = CFrame.new(5836, 1019, -83),  level = 1675 },
+    { name = "Kilo Admiral",       position = CFrame.new(2904, 509, -7349), level = 1750 },
+    { name = "Captain Elephant",   position = CFrame.new(-13393, 319, -8423), level = 1875 },
+    { name = "Beautiful Pirate",   position = CFrame.new(5370, 22, -89),    level = 1950 },
+    { name = "Cake Queen",         position = CFrame.new(-710, 382, -11150), level = 2175 },
+    { name = "Longma",             position = CFrame.new(-10218, 333, -9444), level = nil, noQuest = true },
+}
+
+-- Material -> mobs (estilo Dwac Hub SelectMaterial)
+CFG.MaterialMobs = {
+    ["Angel Swings"] = { "Shanda", "Royal Squad", "Royal Soldier", "Wysper", "Thunder God" },
+    ["Leather"] = { "Brute", "Pirate" },
+    ["Scrap Metal"] = { "Brute", "Pirate" },
+    ["Magma Ore"] = { "Military Soldier", "Military Spy", "Magma Admiral" },
+    ["Fish Tail"] = { "Fishman Warrior", "Fishman Commando", "Fishman Lord" },
+    ["Ectoplasm"] = { "Ship Deckhand", "Ship Engineer", "Ship Steward", "Ship Officer" },
+    ["Mystic Droplet"] = { "Sea Soldier", "Water Fighter" },
+    ["Radioactive Material"] = { "Factory Staff" },
+    ["Vampire Fang"] = { "Vampire" },
+    ["Conjured Cocoa"] = { "Chocolate Bar Battler", "Cocoa Warrior" },
+    ["Dragon Scale"] = { "Dragon Crew Archer", "Dragon Crew Warrior" },
+    ["Gunpowder"] = { "Pistol Billionaire" },
+    ["Mini Tusk"] = { "Mythological Pirate" },
 }
 
 --------------------------------------------------------------------------------
@@ -83,9 +179,14 @@ local State = {
     SubMenu = nil,
     SubOpen = false,
     DropFrame = nil,
-    HoverTarget = nil,               -- alvo atual sobre o qual o player pair/voa
-    HoverDir = Vector3.new(1, 0, 0), -- direção fixa do deslocamento horizontal
-    SubMenuBtns = {},                -- referências aos toggles do sub-menu
+    HoverTarget = nil,
+    HoverDir = Vector3.new(1, 0, 0),
+    SubMenuBtns = {},
+    TabButtons = {},
+    TabContents = {},
+    ActiveTab = 1,
+    WalkSpeedConn = nil,
+    VisionOld = nil,
 }
 
 --------------------------------------------------------------------------------
@@ -149,7 +250,12 @@ local function getLevel()
         local lvl = stats:FindFirstChild("Level") or stats:FindFirstChild("Nível") or stats:FindFirstChild("Level ")
         if lvl then return tonumber(lvl.Value) end
     end
-    -- FILL: algumas builds guardam o nível em PlayerGui, Attributes ou via remote
+    local data = LocalPlayer:FindFirstChild("Data")
+    if data then
+        local lvl = data:FindFirstChild("Level")
+        if lvl then return tonumber(lvl.Value) end
+    end
+    -- FILL: algumas builds guardam o nível em Playergui, Attributes ou via remote
     return 1
 end
 
@@ -201,14 +307,25 @@ local function getEquippedTool()
 end
 
 -- Ataque real com a tool selecionada. Ativa a tool diretamente (não re-busca
--- a tool equipada, que demora um frame a replicar depois do EquipTool).
+-- a tool equipada) e dispara os remotos de ataque (estilo Dwac Hub) para
+-- garantir que o golpe bata mesmo à distância.
 local function attackWith(tool)
     if not tool then return end
+    local hrp = getHRP()
+    local enemy = State.HoverTarget
+    local root = enemy and enemy:FindFirstChild("HumanoidRootPart")
     pcall(function()
         tool:Activate()
     end)
-    -- FILL: se o jogo exigir ataque por remote, disparar aqui, ex.:
-    -- ReplicatedStorage.Remotes.CommF_:InvokeServer("Click", tool)
+    local lcr = tool:FindFirstChild("LeftClickRemote")
+    if lcr and root and hrp then
+        pcall(function()
+            lcr:FireServer((root.Position - hrp.Position).Unit, 1)
+        end)
+    end
+    pcall(function()
+        Register_Attack:FireServer(0)
+    end)
 end
 
 -- Ponto de ataque: fica a HitRange do inimigo, na altura do voo, de frente para ele
@@ -239,6 +356,7 @@ end
 local function isAuraActive()
     -- FILL: detectar se Armament está ativo (ícone no PlayerGui, Attribute,
     -- buff do character). Retornar true evita pressionar a tecla à toa.
+    -- Exemplo: return LocalPlayer.Character:GetAttribute("BusoEnabled") == true
     return false
 end
 
@@ -249,6 +367,12 @@ local function pressAuraKey()
         VirtualInputManager:SendKeyEvent(false, CFG.AuraKey, 0, game)
         task.wait(0.1)
         VirtualInputManager:SendKeyEvent(true, CFG.AuraKey, 0, game)
+    end)
+end
+
+local function enableBuso()
+    pcall(function()
+        CommF_:InvokeServer("Buso")
     end)
 end
 
@@ -322,7 +446,6 @@ local function hoverLoop()
                 myHrp.CFrame = safePosition(root, CFG.HitRange, State.HoverDir)
             end
         else
-            -- Sem alvo ou farm desligado: devolve controles normais ao personagem
             local myHum = getHumanoid()
             if myHum then
                 myHum.PlatformStand = false
@@ -342,7 +465,6 @@ local function autoFarmLoop()
                 local hum = enemy:FindFirstChildOfClass("Humanoid")
                 local myHrp = getHRP()
                 if root and hum and hum.Health > 0 and myHrp then
-                    -- Trava o alvo e a direção de deslocamento (parado = não orbita)
                     State.HoverTarget = enemy
                     local d = myHrp.Position - root.Position
                     if d.Magnitude == 0 then
@@ -355,7 +477,7 @@ local function autoFarmLoop()
                     local tool = CFG.Weapon or getEquippedTool()
                     if tool then
                         equipTool(tool)
-                        task.wait() -- deixa o equip replicar antes de ativar
+                        task.wait()
                         attackWith(tool)
                     end
                 else
@@ -379,8 +501,6 @@ local function autoAuraLoop()
             if not isAuraActive() then
                 pressAuraKey()
                 failStreak = failStreak + 1
-                -- Se mesmo após tentativas o Armamento não estiver ativo,
-                -- o player não tem a aura: avisa e desliga a opção sozinho.
                 if failStreak >= 3 then
                     notify("Sem Armamento detectado. Auto Aura desligado.", Color3.fromRGB(220, 60, 60))
                     CFG.AutoAura = false
@@ -436,6 +556,266 @@ local function autoQuestLoop()
     end
 end
 
+-- Fast Attack (estilo Dwac Hub): golpe rápido com remotos de ataque/hit
+local function fastAttackLoop()
+    while true do
+        if CFG.FastAttack then
+            pcall(function()
+                local char = LocalPlayer.Character
+                if not char then return end
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if not hum or hum.Health <= 0 then return end
+                local root = char:FindFirstChild("HumanoidRootPart")
+                if not root then return end
+                local tool
+                for _, c in ipairs(char:GetChildren()) do
+                    if c:IsA("Tool") then tool = c; break end
+                end
+                if not tool then return end
+                local hitData = {}
+                local primaryPart
+                local lists = { Workspace:FindFirstChild("Enemies"), Workspace:FindFirstChild("Characters") }
+                for _, list in ipairs(lists) do
+                    if list then
+                        for _, e in ipairs(list:GetChildren()) do
+                            if e ~= char and not e:GetAttribute("IsBoat") then
+                                local ehum = e:FindFirstChildOfClass("Humanoid")
+                                local ebody = e:FindFirstChild("Head") or e.PrimaryPart
+                                if ehum and ehum.Health > 0 and ebody and (ebody.Position - root.Position).Magnitude <= 80 then
+                                    local part = e:FindFirstChild("RightLowerArm") or e.PrimaryPart
+                                    if part then
+                                        table.insert(hitData, { e, part })
+                                        primaryPart = part
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                if #hitData == 0 or not primaryPart then return end
+                local lcr = tool:FindFirstChild("LeftClickRemote")
+                if lcr then
+                    pcall(function()
+                        lcr:FireServer((primaryPart.Position - root.Position).Unit, 1)
+                    end)
+                end
+                Register_Attack:FireServer(0)
+                if FastAttack_combatThread then
+                    if FastAttack_sendHits == nil then
+                        FastAttack_sendHits = FastAttack_GetSendHits()
+                    end
+                    if FastAttack_sendHits then
+                        FastAttack_sendHits(primaryPart, hitData)
+                    else
+                        Register_Hit:FireServer(primaryPart, hitData)
+                    end
+                else
+                    Register_Hit:FireServer(primaryPart, hitData)
+                end
+            end)
+            task.wait(0.05)
+        else
+            task.wait(0.2)
+        end
+    end
+end
+
+-- Kill Aura (estilo Dwac Hub): mata o NPC mais próximo usando item selecionado
+local function killAuraLoop()
+    while true do
+        if CFG.KillAura then
+            local enemy = getNearestEnemy()
+            if enemy then
+                local root = enemy:FindFirstChild("HumanoidRootPart")
+                local hum = enemy:FindFirstChildOfClass("Humanoid")
+                local myHrp = getHRP()
+                if root and hum and hum.Health > 0 and myHrp then
+                    enableBuso()
+                    local tool = CFG.Weapon or getEquippedTool()
+                    if tool then
+                        equipTool(tool)
+                        task.wait()
+                        attackWith(tool)
+                    end
+                    myHrp.CFrame = safePosition(root, CFG.HitRange, Vector3.new(1, 0, 0))
+                end
+            end
+            task.wait(CFG.AttackInterval)
+        else
+            task.wait(0.2)
+        end
+    end
+end
+
+-- Auto Buso (estilo Dwac Hub): ativa Armamento continuamente
+local function autoBusoLoop()
+    while true do
+        if CFG.AutoBuso then
+            enableBuso()
+            task.wait(2)
+        else
+            task.wait(0.2)
+        end
+    end
+end
+
+-- WalkSpeed
+local function applyWalkSpeed()
+    local char = getCharacter()
+    local hum = getHumanoid()
+    if hum and CFG.WalkSpeed then
+        hum.WalkSpeed = CFG.WalkSpeedValue
+    end
+end
+
+-- Auto Stats (estilo Dwac Hub)
+local function autoStatsLoop()
+    while true do
+        if CFG.AutoStats and CFG.SelectStats ~= "" then
+            pcall(function()
+                CommF_:InvokeServer("AddPoint", CFG.SelectStats, 999)
+            end)
+            task.wait(0.5)
+        else
+            task.wait(0.2)
+        end
+    end
+end
+
+-- Auto Chest (estilo Dwac Hub)
+local function getChest()
+    local distance = math.huge
+    local a = nil
+    local Chest = game:GetService("CollectionService"):GetTagged("_ChestTagged")
+    local hrp = getHRP()
+    if not hrp then return nil end
+    for i = 1, #Chest do
+        local c = Chest[i]
+        if c.Parent and c:FindFirstChild("TouchInterest") and not c:GetAttribute("IsDisabled") then
+            local dist = (c:GetPivot().Position - hrp.Position).Magnitude
+            if dist <= distance then
+                distance = dist
+                a = c
+            end
+        end
+    end
+    return a
+end
+
+local function autoChestLoop()
+    while true do
+        if CFG.AutoChest then
+            local v = getChest()
+            if v then
+                local myHrp = getHRP()
+                if myHrp then
+                    myHrp.CFrame = v:GetPivot()
+                    if (v:GetPivot().Position - myHrp.Position).Magnitude <= 10 then
+                        pcall(function()
+                            firetouchinterest(v, LocalPlayer.Character.HumanoidRootPart, 0)
+                            firetouchinterest(v, LocalPlayer.Character.HumanoidRootPart, 1)
+                        end)
+                    end
+                end
+            end
+            task.wait(0.5)
+        else
+            task.wait(0.2)
+        end
+    end
+end
+
+-- Auto Material (estilo Dwac Hub)
+local function autoMaterialLoop()
+    while true do
+        if CFG.AutoMaterial and CFG.SelectMaterial ~= "" then
+            local mobs = CFG.MaterialMobs[CFG.SelectMaterial]
+            if mobs then
+                local target = nil
+                for _, enemy in ipairs(getEnemies()) do
+                    local name = enemy.Name
+                    local hum = enemy:FindFirstChildOfClass("Humanoid")
+                    local root = enemy:FindFirstChild("HumanoidRootPart")
+                    if hum and root and hum.Health > 0 then
+                        for _, m in ipairs(mobs) do
+                            if name == m then
+                                target = enemy
+                                break
+                            end
+                        end
+                    end
+                    if target then break end
+                end
+                if target then
+                    local root = target:FindFirstChild("HumanoidRootPart")
+                    local hum = target:FindFirstChildOfClass("Humanoid")
+                    local myHrp = getHRP()
+                    if root and hum and hum.Health > 0 and myHrp then
+                        enableBuso()
+                        local tool = CFG.Weapon or getEquippedTool()
+                        if tool then
+                            equipTool(tool)
+                            task.wait()
+                            attackWith(tool)
+                        end
+                        myHrp.CFrame = safePosition(root, CFG.HitRange, Vector3.new(1, 0, 0))
+                    end
+                end
+            end
+            task.wait(CFG.AttackInterval)
+        else
+            task.wait(0.2)
+        end
+    end
+end
+
+-- Auto Boss (estilo Dwac Hub)
+local function autoBossLoop()
+    while true do
+        if CFG.AutoBoss and CFG.SelectBoss ~= "" then
+            local bossData = nil
+            for _, b in ipairs(CFG.Bosses) do
+                if b.name == CFG.SelectBoss then
+                    bossData = b
+                    break
+                end
+            end
+            if bossData and bossData.position then
+                local target = nil
+                for _, enemy in ipairs(getEnemies()) do
+                    if enemy.Name == bossData.name then
+                        local hum = enemy:FindFirstChildOfClass("Humanoid")
+                        if hum and hum.Health > 0 then
+                            target = enemy
+                            break
+                        end
+                    end
+                end
+                local myHrp = getHRP()
+                if target then
+                    local root = target:FindFirstChild("HumanoidRootPart")
+                    local hum = target:FindFirstChildOfClass("Humanoid")
+                    if root and hum and hum.Health > 0 and myHrp then
+                        enableBuso()
+                        local tool = CFG.Weapon or getEquippedTool()
+                        if tool then
+                            equipTool(tool)
+                            task.wait()
+                            attackWith(tool)
+                        end
+                        myHrp.CFrame = safePosition(root, CFG.HitRange, Vector3.new(1, 0, 0))
+                    end
+                elseif myHrp then
+                    myHrp.CFrame = bossData.position
+                end
+            end
+            task.wait(CFG.AttackInterval)
+        else
+            task.wait(0.2)
+        end
+    end
+end
+
 --------------------------------------------------------------------------------
 -- INTERFACE
 --------------------------------------------------------------------------------
@@ -484,7 +864,7 @@ local OpenButton = create("TextButton", {
 })
 create("UICorner", { CornerRadius = UDim.new(0, 10) }, OpenButton)
 
--- Janela principal
+-- Janela principal (menu mantido igual)
 local MainFrame = create("Frame", {
     Name = "Main",
     Size = UDim2.new(0, 340, 0, 560),
@@ -567,7 +947,7 @@ end)
 
 makeDraggable(MainFrame)
 
--- Container de opções
+-- Container de opções (Auto Farm master fica sempre visível)
 local Container = create("ScrollingFrame", {
     Size = UDim2.new(1, -20, 1, -90),
     Position = UDim2.new(0, 10, 0, 42),
@@ -651,6 +1031,190 @@ local function createToggleRow(text, field, parent, canToggle)
     return btn
 end
 
+-- Cria uma linha de entrada numérica (TextBox)
+local function createNumberRow(text, field, parent, minVal)
+    parent = parent or Container
+    local row = create("Frame", {
+        Size = UDim2.new(1, -4, 0, 40),
+        BackgroundColor3 = C.Row,
+        BorderSizePixel = 0,
+        Parent = parent,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, row)
+
+    local label = create("TextLabel", {
+        Size = UDim2.new(0, 170, 1, 0),
+        Position = UDim2.new(0, 10, 0, 0),
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = row,
+    })
+
+    local box = create("TextBox", {
+        Size = UDim2.new(0, 70, 0, 24),
+        Position = UDim2.new(1, -80, 0, 8),
+        BackgroundColor3 = C.Background,
+        Text = tostring(CFG[field]),
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        Parent = row,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 4) }, box)
+    box.FocusLost:Connect(function()
+        local v = tonumber(box.Text)
+        local m = minVal or 0
+        if v and v >= m then
+            CFG[field] = v
+        end
+        box.Text = tostring(CFG[field])
+    end)
+    return box
+end
+
+-- Cria um dropdown simples (botão que lista opções ao clicar)
+local function createDropdownRow(text, field, values, parent)
+    parent = parent or Container
+    local row = create("Frame", {
+        Size = UDim2.new(1, -4, 0, 40),
+        BackgroundColor3 = C.Row,
+        BorderSizePixel = 0,
+        Parent = parent,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, row)
+
+    local label = create("TextLabel", {
+        Size = UDim2.new(0, 170, 1, 0),
+        Position = UDim2.new(0, 10, 0, 0),
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = row,
+    })
+
+    local btn = create("TextButton", {
+        Size = UDim2.new(1, -110, 0, 26),
+        Position = UDim2.new(1, -105, 0, 7),
+        BackgroundColor3 = C.Background,
+        Text = CFG[field] ~= "" and CFG[field] or values[1],
+        TextColor3 = C.Text,
+        Font = Enum.Font.Gotham,
+        TextSize = 13,
+        Parent = row,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 4) }, btn)
+
+    local function closeDropdown()
+        if State.DropFrame then
+            State.DropFrame:Destroy()
+            State.DropFrame = nil
+        end
+    end
+
+    local function openDropdown()
+        closeDropdown()
+        local absBtn = btn.AbsolutePosition
+        local sizeBtn = btn.AbsoluteSize
+        local drop = create("Frame", {
+            Size = UDim2.new(0, 200, 0, 260),
+            Position = UDim2.new(0, absBtn.X, 0, absBtn.Y + sizeBtn.Y + 6),
+            BackgroundColor3 = C.Panel,
+            BorderSizePixel = 0,
+            Parent = ScreenGui,
+            ZIndex = 60,
+            ClipsDescendants = true,
+        })
+        State.DropFrame = drop
+        create("UICorner", { CornerRadius = UDim.new(0, 6) }, drop)
+        create("UIStroke", { Color = C.Border, Thickness = 1 }, drop)
+
+        local scroll = create("ScrollingFrame", {
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ScrollBarThickness = 4,
+            ScrollBarImageColor3 = C.Accent,
+            Parent = drop,
+        })
+        create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
+        create("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 6) }, scroll)
+
+        for _, val in ipairs(values) do
+            local b = create("TextButton", {
+                Size = UDim2.new(1, -12, 0, 24),
+                BackgroundColor3 = C.Row,
+                Text = val,
+                TextColor3 = C.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = 13,
+                Parent = scroll,
+            })
+            create("UICorner", { CornerRadius = UDim.new(0, 4) }, b)
+            b.MouseButton1Click:Connect(function()
+                CFG[field] = val
+                btn.Text = val
+                closeDropdown()
+            end)
+        end
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        if State.DropFrame then
+            closeDropdown()
+        else
+            openDropdown()
+        end
+    end)
+    return btn
+end
+
+-- Cria um botão simples
+local function createButtonRow(text, callback, parent)
+    parent = parent or Container
+    local row = create("Frame", {
+        Size = UDim2.new(1, -4, 0, 40),
+        BackgroundColor3 = C.Row,
+        BorderSizePixel = 0,
+        Parent = parent,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, row)
+
+    local label = create("TextLabel", {
+        Size = UDim2.new(0, 170, 1, 0),
+        Position = UDim2.new(0, 10, 0, 0),
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = C.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = row,
+    })
+
+    local btn = create("TextButton", {
+        Size = UDim2.new(1, -110, 0, 26),
+        Position = UDim2.new(1, -105, 0, 7),
+        BackgroundColor3 = C.Accent,
+        Text = "Executar",
+        TextColor3 = Color3.new(1, 1, 1),
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        Parent = row,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 4) }, btn)
+    btn.MouseButton1Click:Connect(callback)
+    return btn
+end
+
 -- ---------- Auto Farm (master + seta do sub-menu) ----------
 local farmRow = create("Frame", {
     Size = UDim2.new(1, -4, 0, 40),
@@ -717,11 +1281,12 @@ farmToggle.MouseButton1Click:Connect(function()
         syncSubMenuButtons()
         notify("Auto Farm ligado — Aura, Quest e Kill automáticos.", C.Green)
     else
+        CFG.AutoBuso = false
         notify("Auto Farm desligado.", C.TextDim)
     end
 end)
 
--- ---------- Sub-menu (abre ao clicar na seta; é móvel) ----------
+-- ---------- Sub-menu (abre ao clicar na seta; é móvel; tem abas) ----------
 local function closeSubMenu()
     if State.SubMenu then
         State.SubMenu:Destroy()
@@ -730,6 +1295,9 @@ local function closeSubMenu()
     State.SubOpen = false
     arrowBtn.Text = "▶"
     State.SubMenuBtns = {}
+    State.TabButtons = {}
+    State.TabContents = {}
+    State.ActiveTab = 1
 end
 
 local function openSubMenu()
@@ -741,7 +1309,7 @@ local function openSubMenu()
     local size = MainFrame.AbsoluteSize
     local sub = create("Frame", {
         Name = "SubMenu",
-        Size = UDim2.new(0, 250, 0, 360),
+        Size = UDim2.new(0, 300, 0, 420),
         Position = UDim2.new(0, abs.X + size.X + 12, 0, abs.Y),
         BackgroundColor3 = C.Panel,
         BorderSizePixel = 0,
@@ -766,116 +1334,146 @@ local function openSubMenu()
         Parent = sub,
     })
 
-    local sContainer = create("ScrollingFrame", {
-        Size = UDim2.new(1, -10, 1, -40),
+    -- Barra de abas
+    local tabBar = create("Frame", {
+        Size = UDim2.new(1, -10, 0, 26),
         Position = UDim2.new(0, 5, 0, 30),
         BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        CanvasSize = UDim2.new(0, 0, 0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollBarThickness = 4,
-        ScrollBarImageColor3 = C.Accent,
         Parent = sub,
     })
-    create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, sContainer)
-    create("UIPadding", { PaddingTop = UDim.new(0, 2) }, sContainer)
+    create("UIListLayout", { Padding = UDim.new(0, 4), FillDirection = Enum.FillDirection.Horizontal }, tabBar)
 
-    local btnAura = createToggleRow("Auto Aura (Armamento)", "AutoAura", sContainer)
-    local btnQuest = createToggleRow("Auto Quest (por nível)", "AutoQuest", sContainer)
-    -- Auto Kill: não pode ser desligado enquanto o Auto Farm estiver ligado
-    local btnKill = createToggleRow("Auto Kill (mata NPC)", "AutoKill", sContainer, function()
+    local tabContainer = create("Frame", {
+        Size = UDim2.new(1, -10, 1, -62),
+        Position = UDim2.new(0, 5, 0, 60),
+        BackgroundTransparency = 1,
+        Parent = sub,
+    })
+
+    local tabs = {
+        { name = "Farm",    fn = function() buildFarmTab(tabContainer) end },
+        { name = "Combate", fn = function() buildCombatTab(tabContainer) end },
+        { name = "Itens",   fn = function() buildItemsTab(tabContainer) end },
+        { name = "Player",  fn = function() buildPlayerTab(tabContainer) end },
+        { name = "Servidor",fn = function() buildServerTab(tabContainer) end },
+    }
+
+    local contents = {}
+    for i, t in ipairs(tabs) do
+        local content = create("ScrollingFrame", {
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ScrollBarThickness = 4,
+            ScrollBarImageColor3 = C.Accent,
+            Visible = i == 1,
+            Parent = tabContainer,
+        })
+        create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, content)
+        create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 4) }, content)
+        contents[i] = content
+    end
+
+    local function showTab(index)
+        State.ActiveTab = index
+        for i, btn in ipairs(State.TabButtons) do
+            if i == index then
+                btn.BackgroundColor3 = C.Accent
+                btn.Text = "■ " .. tabs[i].name
+            else
+                btn.BackgroundColor3 = C.Row
+                btn.Text = tabs[i].name
+            end
+        end
+        for i, content in ipairs(contents) do
+            content.Visible = i == index
+        end
+    end
+
+    for i, t in ipairs(tabs) do
+        local b = create("TextButton", {
+            Size = UDim2.new(0, 58, 1, 0),
+            BackgroundColor3 = (i == 1) and C.Accent or C.Row,
+            Text = (i == 1) and ("■ " .. t.name) or t.name,
+            TextColor3 = Color3.new(1, 1, 1),
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            Parent = tabBar,
+        })
+        create("UICorner", { CornerRadius = UDim.new(0, 4) }, b)
+        State.TabButtons[i] = b
+        b.MouseButton1Click:Connect(function()
+            showTab(i)
+            t.fn()
+        end)
+    end
+
+    -- Inicializa a aba 1 (Farm)
+    tabs[1].fn()
+
+    local subClose = create("TextButton", {
+        Size = UDim2.new(0, 24, 0, 24),
+        Position = UDim2.new(1, -30, 0, 6),
+        BackgroundColor3 = C.Red,
+        Text = "X",
+        TextColor3 = Color3.new(1, 1, 1),
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        Parent = sub,
+    })
+    create("UICorner", { CornerRadius = UDim.new(0, 6) }, subClose)
+    subClose.MouseButton1Click:Connect(closeSubMenu)
+
+    -- Fecha o sub-menu se a janela principal for escondida
+    local conn
+    conn = MainFrame:GetPropertyChangedSignal("Visible"):Connect(function()
+        if not MainFrame.Visible then
+            closeSubMenu()
+            conn:Disconnect()
+        end
+    end)
+end
+
+arrowBtn.MouseButton1Click:Connect(function()
+    if State.SubOpen then
+        closeSubMenu()
+    else
+        openSubMenu()
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- CONSTRUTORES DE ABA
+--------------------------------------------------------------------------------
+
+-- Aba Farm (opções originais do Auto Farm)
+local function buildFarmTab(content)
+    -- limpa
+    for _, c in ipairs(content:GetChildren()) do
+        if c:IsA("GuiObject") and c ~= content:FindFirstChildOfClass("UIListLayout") and c ~= content:FindFirstChildOfClass("UIPadding") then
+            c:Destroy()
+        end
+    end
+
+    local btnAura = createToggleRow("Auto Aura (Armamento)", "AutoAura", content)
+    local btnQuest = createToggleRow("Auto Quest (por nível)", "AutoQuest", content)
+    local btnKill = createToggleRow("Auto Kill (mata NPC)", "AutoKill", content, function()
         return not CFG.AutoFarm
     end)
-    createToggleRow("Ataque à distância segura", "SafeDistanceAttack", sContainer)
+    createToggleRow("Ataque à distância segura", "SafeDistanceAttack", content)
 
-    State.SubMenuBtns = { AutoAura = btnAura, AutoQuest = btnQuest, AutoKill = btnKill }
-    syncSubMenuButtons()
-
-    -- Altura do voo (studs acima do NPC) — voo é automático, só a altura se ajusta
-    local flyHeightRow = create("Frame", {
-        Size = UDim2.new(1, -4, 0, 40),
-        BackgroundColor3 = C.Row,
-        BorderSizePixel = 0,
-        Parent = sContainer,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 6) }, flyHeightRow)
-    create("TextLabel", {
-        Size = UDim2.new(0, 140, 1, 0),
-        Position = UDim2.new(0, 10, 0, 0),
-        BackgroundTransparency = 1,
-        Text = "Altura do voo (studs):",
-        TextColor3 = C.Text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        Parent = flyHeightRow,
-    })
-    local flyHeightBox = create("TextBox", {
-        Size = UDim2.new(0, 70, 0, 24),
-        Position = UDim2.new(1, -80, 0, 8),
-        BackgroundColor3 = C.Background,
-        Text = tostring(CFG.FlyHeight),
-        TextColor3 = C.Text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        Parent = flyHeightRow,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 4) }, flyHeightBox)
-    flyHeightBox.FocusLost:Connect(function()
-        local v = tonumber(flyHeightBox.Text)
-        if v and v > 0 then
-            CFG.FlyHeight = v
-        end
-        flyHeightBox.Text = tostring(CFG.FlyHeight)
-    end)
-
-    -- Alcance do soco (studs)
-    local hitRangeRow = create("Frame", {
-        Size = UDim2.new(1, -4, 0, 40),
-        BackgroundColor3 = C.Row,
-        BorderSizePixel = 0,
-        Parent = sContainer,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 6) }, hitRangeRow)
-    create("TextLabel", {
-        Size = UDim2.new(0, 140, 1, 0),
-        Position = UDim2.new(0, 10, 0, 0),
-        BackgroundTransparency = 1,
-        Text = "Alcance do soco (studs):",
-        TextColor3 = C.Text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        Parent = hitRangeRow,
-    })
-    local hitRangeBox = create("TextButton", {
-        Size = UDim2.new(0, 70, 0, 24),
-        Position = UDim2.new(1, -80, 0, 8),
-        BackgroundColor3 = C.Background,
-        Text = tostring(CFG.HitRange),
-        TextColor3 = C.Text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        Parent = hitRangeRow,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 4) }, hitRangeBox)
-    hitRangeBox.MouseButton1Click:Connect(function()
-        hitRangeBox:CaptureFocus()
-    end)
-    hitRangeBox.FocusLost:Connect(function()
-        local v = tonumber(hitRangeBox.Text)
-        if v and v > 0 then
-            CFG.HitRange = v
-        end
-        hitRangeBox.Text = tostring(CFG.HitRange)
-    end)
+    createNumberRow("Altura do voo (studs)", "FlyHeight", content, 1)
+    createNumberRow("Alcance do soco (studs)", "HitRange", content, 1)
+    createNumberRow("Dist. segura (studs)", "SafeDistance", content, 1)
 
     -- Seletor de arma/item
     local weaponRow = create("Frame", {
         Size = UDim2.new(1, -4, 0, 40),
         BackgroundColor3 = C.Row,
         BorderSizePixel = 0,
-        Parent = sContainer,
+        Parent = content,
     })
     create("UICorner", { CornerRadius = UDim.new(0, 6) }, weaponRow)
     create("TextLabel", {
@@ -970,75 +1568,180 @@ local function openSubMenu()
         end
     end)
 
-    -- Distância de segurança
-    local distRow = create("Frame", {
-        Size = UDim2.new(1, -4, 0, 40),
-        BackgroundColor3 = C.Row,
-        BorderSizePixel = 0,
-        Parent = sContainer,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 6) }, distRow)
+    State.SubMenuBtns = { AutoAura = btnAura, AutoQuest = btnQuest, AutoKill = btnKill }
+    syncSubMenuButtons()
+end
+
+-- Aba Combate (Funções Dwac Hub: Fast Attack, Kill Aura, Auto Buso)
+local function buildCombatTab(content)
+    for _, c in ipairs(content:GetChildren()) do
+        if c:IsA("GuiObject") and c ~= content:FindFirstChildOfClass("UIListLayout") and c ~= content:FindFirstChildOfClass("UIPadding") then
+            c:Destroy()
+        end
+    end
+
+    createToggleRow("Fast Attack (golpe rápido)", "FastAttack", content)
+    createToggleRow("Kill Aura (mobs próximos)", "KillAura", content)
+    createToggleRow("Auto Buso (Armamento)", "AutoBuso", content)
+
     create("TextLabel", {
-        Size = UDim2.new(0, 140, 1, 0),
-        Position = UDim2.new(0, 10, 0, 0),
+        Size = UDim2.new(1, -10, 0, 16),
         BackgroundTransparency = 1,
-        Text = "Dist. segura (studs):",
+        Text = "Estilo Dwac Hub: LeftClickRemote + Register_Attack/Register_Hit",
+        TextColor3 = C.TextDim,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = content,
+    })
+end
+
+-- Aba Itens (Funções Dwac Hub: Auto Chest, Auto Material, Auto Boss)
+local function buildItemsTab(content)
+    for _, c in ipairs(content:GetChildren()) do
+        if c:IsA("GuiObject") and c ~= content:FindFirstChildOfClass("UIListLayout") and c ~= content:FindFirstChildOfClass("UIPadding") then
+            c:Destroy()
+        end
+    end
+
+    createToggleRow("Auto Chest", "AutoChest", content)
+
+    local matValues = {}
+    for k, _ in pairs(CFG.MaterialMobs) do
+        table.insert(matValues, k)
+    end
+    table.sort(matValues)
+    createDropdownRow("Material para farmar", "SelectMaterial", matValues, content)
+    createToggleRow("Auto Material", "AutoMaterial", content)
+
+    local bossValues = {}
+    for _, b in ipairs(CFG.Bosses) do
+        table.insert(bossValues, b.name)
+    end
+    createDropdownRow("Chefe para matar", "SelectBoss", bossValues, content)
+    createToggleRow("Auto Boss", "AutoBoss", content)
+end
+
+-- Aba Player (Funções Dwac Hub: WalkSpeed, Visão, Stats, Teleport marés)
+local function buildPlayerTab(content)
+    for _, c in ipairs(content:GetChildren()) do
+        if c:IsA("GuiObject") and c ~= content:FindFirstChildOfClass("UIListLayout") and c ~= content:FindFirstChildOfClass("UIPadding") then
+            c:Destroy()
+        end
+    end
+
+    createToggleRow("WalkSpeed", "WalkSpeed", content)
+    createNumberRow("Velocidade (studs/s)", "WalkSpeedValue", content, 1)
+    createToggleRow("Visão do Haki (Infinity Range)", "VisionHaki", content)
+    createToggleRow("Auto Stats", "AutoStats", content)
+    createDropdownRow("Estatística", "SelectStats", { "Melee", "Defense", "Gun", "Demon Fruit" }, content)
+
+    create("TextLabel", {
+        Size = UDim2.new(1, -10, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "Teleporte por maré:",
         TextColor3 = C.Text,
         Font = Enum.Font.GothamBold,
         TextSize = 13,
         TextXAlignment = Enum.TextXAlignment.Left,
-        Parent = distRow,
+        Parent = content,
     })
-    local distBox = create("TextBox", {
-        Size = UDim2.new(0, 70, 0, 24),
-        Position = UDim2.new(1, -80, 0, 8),
-        BackgroundColor3 = C.Background,
-        Text = tostring(CFG.SafeDistance),
-        TextColor3 = C.Text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        Parent = distRow,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 4) }, distBox)
-    distBox.FocusLost:Connect(function()
-        local v = tonumber(distBox.Text)
-        if v and v > 0 then
-            CFG.SafeDistance = v
-        end
-        distBox.Text = tostring(CFG.SafeDistance)
-    end)
-
-    local subClose = create("TextButton", {
-        Size = UDim2.new(0, 24, 0, 24),
-        Position = UDim2.new(1, -30, 0, 6),
-        BackgroundColor3 = C.Red,
-        Text = "X",
-        TextColor3 = Color3.new(1, 1, 1),
-        Font = Enum.Font.GothamBold,
-        TextSize = 14,
-        Parent = sub,
-    })
-    create("UICorner", { CornerRadius = UDim.new(0, 6) }, subClose)
-    subClose.MouseButton1Click:Connect(closeSubMenu)
-
-    -- Fecha o sub-menu se a janela principal for escondida
-    local conn
-    conn = MainFrame:GetPropertyChangedSignal("Visible"):Connect(function()
-        if not MainFrame.Visible then
-            closeSubMenu()
-            closeDropdown()
-            conn:Disconnect()
-        end
-    end)
+    createButtonRow("Teleport Sea 1 (Main)", function()
+        pcall(function() CommF_:InvokeServer("TravelMain") end)
+    end, content)
+    createButtonRow("Teleport Sea 2 (Dressrosa)", function()
+        pcall(function() CommF_:InvokeServer("TravelDressrosa") end)
+    end, content)
+    createButtonRow("Teleport Sea 3 (Zou)", function()
+        pcall(function() CommF_:InvokeServer("TravelZou") end)
+    end, content)
 end
 
-arrowBtn.MouseButton1Click:Connect(function()
-    if State.SubOpen then
-        closeSubMenu()
-    else
-        openSubMenu()
+-- Aba Servidor (Funções Dwac Hub: Resgatar códigos, Server hop)
+local function buildServerTab(content)
+    for _, c in ipairs(content:GetChildren()) do
+        if c:IsA("GuiObject") and c ~= content:FindFirstChildOfClass("UIListLayout") and c ~= content:FindFirstChildOfClass("UIPadding") then
+            c:Destroy()
+        end
     end
-end)
+
+    createButtonRow("Resgatar Todos os Códigos", function()
+        local Codes = {
+            "BANEXPLOIT", "NOMOREHACK", "WildDares", "BossBuild", "GetPranked",
+            "EARN_FRUITS", "SUB2GAMERROBOT_RESET1", "KITT_RESET", "Bignews", "CHANDLER",
+            "Fudd10", "fudd10_v2", "Sub2UncleKizaru", "FIGHT4FRUIT", "kittgaming",
+            "TRIPLEABUSE", "Sub2CaptainMaui", "Sub2Fer999", "Enyu_is_Pro", "Magicbus",
+            "JCWK", "Starcodeheo", "Bluxxy", "SUB2GAMERROBOT_EXP1", "Sub2NoobMaster123",
+            "Sub2Daigrock", "Axiore", "TantaiGaming", "StrawHatMaine", "Sub2OfficialNoobie",
+            "TheGreatAce", "JULYUPDATE_RESET", "ADMINHACKED", "SEATROLLING", "24NOADMIN",
+            "ADMIN_TROLL", "NEWTROLL", "SECRET_ADMIN", "staffbattle", "NOEXPLOIT",
+            "NOOB2ADMIN", "CODESLIDE", "fruitconcepts", "krazydares"
+        }
+        for _, v in ipairs(Codes) do
+            pcall(function()
+                ReplicatedStorage.Remotes.Redeem:InvokeServer(v)
+            end)
+        end
+        notify("Códigos resgatados.", C.Green)
+    end, content)
+
+    createButtonRow("Hop Server (jogadores baixos)", function()
+        pcall(function()
+            local decodeurl = HttpService:JSONDecode(game:HttpGet(
+                "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
+            for i, v in pairs(decodeurl.data) do
+                if v.playing and tonumber(v.playing) <= 4 and v.id ~= game.JobId then
+                    TeleportService:TeleportToPlaceInstance(game.PlaceId, tostring(v.id), LocalPlayer)
+                end
+            end
+        end)
+    end, content)
+
+    create("TextLabel", {
+        Size = UDim2.new(1, -10, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "Estilo Dwac Hub: remotes CommF_, Redeem e TeleportService",
+        TextColor3 = C.TextDim,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = content,
+    })
+end
+
+--------------------------------------------------------------------------------
+-- LOOPS AUXILIARES (WalkSpeed, Visão do Haki)
+--------------------------------------------------------------------------------
+local function walkSpeedLoop()
+    while true do
+        if CFG.WalkSpeed then
+            applyWalkSpeed()
+        end
+        task.wait(0.05)
+    end
+end
+
+local function visionHakiLoop()
+    while true do
+        if CFG.VisionHaki then
+            if State.VisionOld == nil then
+                local p = LocalPlayer:FindFirstChild("VisionRadius")
+                if p then State.VisionOld = p.Value end
+            end
+            local vr = LocalPlayer:FindFirstChild("VisionRadius")
+            if vr then
+                vr.Value = math.huge
+            end
+        else
+            if State.VisionOld ~= nil then
+                local vr = LocalPlayer:FindFirstChild("VisionRadius")
+                if vr then vr.Value = State.VisionOld end
+                State.VisionOld = nil
+            end
+        end
+        task.wait(0.5)
+    end
+end
 
 --------------------------------------------------------------------------------
 -- STATUS
@@ -1051,13 +1754,14 @@ startThread("Status", function()
             hasTarget = getNearestEnemy() ~= nil
         end)
         StatusLabel.Text = string.format(
-            "Inimigos: %d | Alvo: %s | Farm: %s | Aura: %s | Quest: %s | Kill: %s",
+            "Inimigos: %d | Alvo: %s | Farm: %s | Aura: %s | Quest: %s | Kill: %s | FastAtk: %s",
             n,
             hasTarget and "sim" or "não",
             CFG.AutoFarm and "ON" or "OFF",
             CFG.AutoAura and "ON" or "OFF",
             CFG.AutoQuest and "ON" or "OFF",
-            CFG.AutoKill and "ON" or "OFF"
+            CFG.AutoKill and "ON" or "OFF",
+            CFG.FastAttack and "ON" or "OFF"
         )
         task.wait(1)
     end
@@ -1070,3 +1774,12 @@ startThread("Hover", hoverLoop)
 startThread("AutoFarm", autoFarmLoop)
 startThread("AutoAura", autoAuraLoop)
 startThread("AutoQuest", autoQuestLoop)
+startThread("FastAttack", fastAttackLoop)
+startThread("KillAura", killAuraLoop)
+startThread("AutoBuso", autoBusoLoop)
+startThread("WalkSpeed", walkSpeedLoop)
+startThread("VisionHaki", visionHakiLoop)
+startThread("AutoStats", autoStatsLoop)
+startThread("AutoChest", autoChestLoop)
+startThread("AutoMaterial", autoMaterialLoop)
+startThread("AutoBoss", autoBossLoop)
