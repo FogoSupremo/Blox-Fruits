@@ -722,8 +722,9 @@ local function CreateGUI()
         btn.Parent = tabsBar
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
         tabButtons[tabName] = btn
-        btn.MouseButton1Click:Connect(function() ShowTab(tabName) end)
-        btn.TouchTap:Connect(function() ShowTab(tabName) end)
+        local function switchTo(name) return function() ShowTab(name) end end
+        btn.MouseButton1Click:Connect(switchTo(tabName))
+        btn.TouchTap:Connect(switchTo(tabName))
     end
 
     -- Tab content container
@@ -951,6 +952,11 @@ local function CreateGUI()
         RefreshCatButtons()
         farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
         farmSub.Visible = Config.FarmExpanded
+        if Config.FarmExpanded then
+            farmSub.Size = UDim2.new(1, -6, 0, 220)
+        else
+            farmSub.Size = UDim2.new(1, -6, 0, 0)
+        end
     end
 
     local function setFarmState(value)
