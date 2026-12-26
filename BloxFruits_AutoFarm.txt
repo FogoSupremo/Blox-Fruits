@@ -1,22 +1,20 @@
 --[[
-  Blox Fruits — Auto Farm Script (v9)
+  Blox Fruits — Auto Farm Script (v10)
   Linguagem: Luau (Roblox)
   Alvo: Blox Fruits (Roblox)
   Uso: cole em um executor (Synapse, Krnl, Fluxus, etc.)
   Autor: Combo2X
-  Versao: 9.0
+  Versao: 10.0
 
-  Correcoes v9:
-    - GUI reescrita do zero: todos os toggles aparecem em todas as abas
-    - Setinha do Auto Farm expande o sub-menu abaixo do botao (sem layout horizontal quebrado)
-    - Auto Farm liga o loop e ativa Auto Quest + Auto Hack Arma
-    - Arrastre da title bar: mouse (PC) e toque (mobile, TouchMovement)
-    - Minimizar (- / +): esconde/restaura o conteudo de verdade
-    - Tema roxo, abas Farm / Combat / Teleport / Visual / Misc
-    - Selecao de arma: Soco | Espada | Arma | Fruta (apenas 4 categorias)
-    - Fruta equipa e dispara ataque Z no NPC
-    - Player se posiciona a distancia segura do NPC e bate sem clicar
-    - Loops gated por flag: ligar/desliga de verdade
+  Correcoes v10:
+    - Auto Farm vai atras do NPC do nivel do player e mata esse NPC
+    - Auto equipar so funciona com Auto Farm ligado (nao equipa com ele desligado)
+    - Sistema de Sea: aba Teleport mostra so locais do Sea atual do player
+    - Auto equipar funciona com Soco, Espada, Arma e Fruta (nao so Espada)
+    - Detecao de fruta por nome (frutas nao trazem "fruit" no nome)
+    - Soco: desequipa e usa VirtualUser:ClickButton1 mirando no NPC
+    - Toggles independentes por aba; Auto Farm master liga Auto Quest + Auto Hack Arma
+    - GUI: tema roxo, arraste mouse/touch, minimizar, setinha do sub-menu
     - Re-hook ao morrer (CharacterAdded)
 ]]
 
@@ -98,6 +96,14 @@ local function GetLevel()
     return 1
 end
 
+-- Sea do player com base no level (Sea 1: 1-699, Sea 2: 700-1499, Sea 3: 1500+)
+local function GetCurrentSea()
+    local lvl = GetLevel()
+    if lvl >= 1500 then return 3 end
+    if lvl >= 700 then return 2 end
+    return 1
+end
+
 local function GetDistance(a, b)
     if not a or not b then return math.huge end
     local pa = (typeof(a) == "Instance") and a.Position or a
@@ -132,6 +138,25 @@ local function GetAllTools()
     return out
 end
 
+-- Nomes conhecidos de frutas do Blox Fruits (elas nao trazem "fruit" no nome)
+local FruitNames = {
+    "Rocket", "Spin", "Chop", "Spring", "Bomb", "Smoke", "Spike", "Flute",
+    "Falcon", "Ice", "Quake", "Love", "Magma", "Dragon", "Dough", "Leopard",
+    "Ghost", "T-Rex", "Mammoth", "Blizzard", "Portal", "Kilo", "Bird",
+    "Phoenix", "Rumble", "Paw", "Gravity", "Sand", "Dark", "Light",
+    "Magma", "Quake", "Buddha", "Control", "Spirit", "Venom",
+}
+
+local function IsFruit(tool)
+    if not tool then return false end
+    local n = tool.Name:lower()
+    if n:find("fruit") or n:find("fruta") then return true end
+    for _, fname in ipairs(FruitNames) do
+        if n == fname:lower() then return true end
+    end
+    return false
+end
+
 -- categorias de arma: Soco, Espada, Arma, Fruta
 local function MatchCategory(toolName, category)
     local n = toolName:lower()
@@ -140,7 +165,7 @@ local function MatchCategory(toolName, category)
     elseif category == "Arma" then
         return n:find("gun") or n:find("arma") or n:find("rifle") or n:find("pistol") or n:find("bow") or n:find("arco") or n:find("launcher")
     elseif category == "Fruta" then
-        return n:find("fruit") or n:find("fruta")
+        return IsFruit(toolName) -- usa nome direto para checar lista de frutas
     end
     return false
 end
@@ -188,7 +213,9 @@ local function GetEquippedTool()
 end
 
 -- ===================== ATAQUE (sem clicar na tela) =====================
+-- Equipa so se o Auto Farm estiver ligado. Soco nao equipa nada.
 local function DoAttack(category, targetPos, tool)
+    if not Config.AutoFarm then return end
     local hrp = GetHRP()
     if not hrp then return end
     if targetPos then
@@ -199,9 +226,8 @@ local function DoAttack(category, targetPos, tool)
         local equipped = GetEquippedTool()
         if equipped then
             UnequipTools()
-            task.wait(0.1)
         end
-        VirtualUser:ClickButton1(Vector2.new(), hrp.CFrame)
+        VirtualUser:ClickButton1(Vector2.new(), CFrame.lookAt(hrp.Position, targetPos or hrp.Position))
     elseif category == "Fruta" then
         if tool then
             if tool.Parent ~= Character then
@@ -215,7 +241,7 @@ local function DoAttack(category, targetPos, tool)
         task.wait(0.05)
         VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Z, false, game)
     else
-        -- Espada / Arma: equipa e ativa
+        -- Espada / Arma: equipa e ativa (so com Auto Farm ligado)
         local t = tool or GetEquippedTool() or GetBestWeapon(category)
         if t then
             if t.Parent ~= Character then
@@ -230,6 +256,7 @@ end
 
 -- posicao o player a distancia segura do NPC e ataca
 local function AttackTarget(target)
+    if not Config.AutoFarm then return false end
     local hrp = GetHRP(); if not hrp then return false end
     if not target or not IsAlive(target) then return false end
     local thrp = target:FindFirstChild("HumanoidRootPart")
@@ -240,7 +267,6 @@ local function AttackTarget(target)
     -- posicao de seguranca: a FarmDistance de distancia (nunca acima do HitRange)
     local safeDist = math.min(Config.FarmDistance, Config.HitRange - 2)
     local dir = (thrp.Position - hrp.Position).Unit
-    if dir.Magnitude == 0 then dir = Vector3.new(1, 0, 0) end
     local targetPos = thrp.Position - dir * safeDist
     targetPos = Vector3.new(targetPos.X, hrp.Position.Y, targetPos.Z)
 
@@ -257,7 +283,6 @@ local function AttackTarget(target)
     local dToMob = GetDistance(hrp, thrp)
     if dToMob < 12 then
         local awayDir = (hrp.Position - thrp.Position).Unit
-        if awayDir.Magnitude == 0 then awayDir = Vector3.new(0, 0, 1) end
         hrp.CFrame = CFrame.new(thrp.Position + awayDir * safeDist)
         task.wait(0.1)
     end
@@ -271,31 +296,31 @@ end
 
 -- ===================== QUESTS =====================
 local QuestTable = {
-    {Level = 1,   Quest = "BanditQuest1",   Mob = "Bandit",             NPC = Vector3.new(1059, 16, 1548)},
-    {Level = 10,  Quest = "JungleQuest",    Mob = "Monkey",             NPC = Vector3.new(-1600, 36, 150)},
-    {Level = 15,  Quest = "JungleQuest",    Mob = "Gorilla",            NPC = Vector3.new(-1600, 36, 150)},
-    {Level = 30,  Quest = "BuggyQuest1",    Mob = "Pirate",             NPC = Vector3.new(-1140, 4, 3827)},
-    {Level = 60,  Quest = "DesertQuest",    Mob = "Desert Bandit",      NPC = Vector3.new(896, 6, 4390)},
-    {Level = 90,  Quest = "DesertQuest",    Mob = "Desert Officer",     NPC = Vector3.new(896, 6, 4390)},
-    {Level = 120, Quest = "SnowQuest",      Mob = "Snow Bandit",        NPC = Vector3.new(1386, 87, -1298)},
-    {Level = 150, Quest = "MarineQuest2",   Mob = "Marine",             NPC = Vector3.new(-5039, 28, 4324)},
-    {Level = 175, Quest = "SkyQuest",       Mob = "Sky Bandit",         NPC = Vector3.new(-4842, 717, -2623)},
-    {Level = 225, Quest = "PrisonerQuest",  Mob = "Prisoner",           NPC = Vector3.new(5308, 1, 475)},
-    {Level = 275, Quest = "ColosseumQuest", Mob = "Gladiator",          NPC = Vector3.new(-1580, 7, -2986)},
-    {Level = 300, Quest = "MagmaQuest",     Mob = "Military Soldier",   NPC = Vector3.new(-5400, 15, -5200)},
-    {Level = 375, Quest = "FishmanQuest",   Mob = "Fishman Warrior",    NPC = Vector3.new(61122, 18, 1569)},
-    {Level = 450, Quest = "SkyExp1Quest",   Mob = "God's Guard",        NPC = Vector3.new(-4700, 845, -1900)},
-    {Level = 625, Quest = "FountainQuest",  Mob = "Water Fighter",      NPC = Vector3.new(5258, 38, 4050)},
-    {Level = 700, Quest = "Area1Quest",     Mob = "Raider",             NPC = Vector3.new(-425, 72, 1835)},
-    {Level = 875, Quest = "Area2Quest",     Mob = "Swan Pirate",        NPC = Vector3.new(632, 7, 918)},
-    {Level = 1000,Quest = "MarineTreeQuest",Mob = "Marine Commodore",   NPC = Vector3.new(2180, 28, -6740)},
-    {Level = 1100,Quest = "DeepForestQuest",Mob = "Monkey",             NPC = Vector3.new(-13234, 332, -7625)},
-    {Level = 1250,Quest = "HauntedQuest1",  Mob = "Reborn Skeleton",    NPC = Vector3.new(-9515, 142, 5750)},
-    {Level = 1350,Quest = "NutsQuest1",     Mob = "Peanut Scout",       NPC = Vector3.new(-2021, 37, -10400)},
-    {Level = 1500,Quest = "IceSideQuest",   Mob = "Frosty Fighter",     NPC = Vector3.new(5668, 27, -6484)},
-    {Level = 1700,Quest = "ForgottenQuest", Mob = "Sea Soldier",        NPC = Vector3.new(-3054, 236, -10144)},
-    {Level = 1800,Quest = "PiratePortQuest",Mob = "Pirate Millionaire", NPC = Vector3.new(-290, 43, 5580)},
-    {Level = 2000,Quest = "DragonCrewQuest",Mob = "Dragon Crew Warrior",NPC = Vector3.new(-3000, 40, -10000)},
+    {Level = 1,   Quest = "BanditQuest1",   Mob = "Bandit",             NPC = Vector3.new(1059, 16, 1548), Sea = 1},
+    {Level = 10,  Quest = "JungleQuest",    Mob = "Monkey",             NPC = Vector3.new(-1600, 36, 150), Sea = 1},
+    {Level = 15,  Quest = "JungleQuest",    Mob = "Gorilla",            NPC = Vector3.new(-1600, 36, 150), Sea = 1},
+    {Level = 30,  Quest = "BuggyQuest1",    Mob = "Pirate",             NPC = Vector3.new(-1140, 4, 3827), Sea = 1},
+    {Level = 60,  Quest = "DesertQuest",    Mob = "Desert Bandit",      NPC = Vector3.new(896, 6, 4390), Sea = 1},
+    {Level = 90,  Quest = "DesertQuest",    Mob = "Desert Officer",     NPC = Vector3.new(896, 6, 4390), Sea = 1},
+    {Level = 120, Quest = "SnowQuest",      Mob = "Snow Bandit",        NPC = Vector3.new(1386, 87, -1298), Sea = 1},
+    {Level = 150, Quest = "MarineQuest2",   Mob = "Marine",             NPC = Vector3.new(-5039, 28, 4324), Sea = 1},
+    {Level = 175, Quest = "SkyQuest",       Mob = "Sky Bandit",         NPC = Vector3.new(-4842, 717, -2623), Sea = 1},
+    {Level = 225, Quest = "PrisonerQuest",  Mob = "Prisoner",           NPC = Vector3.new(5308, 1, 475), Sea = 1},
+    {Level = 275, Quest = "ColosseumQuest", Mob = "Gladiator",          NPC = Vector3.new(-1580, 7, -2986), Sea = 1},
+    {Level = 300, Quest = "MagmaQuest",     Mob = "Military Soldier",   NPC = Vector3.new(-5400, 15, -5200), Sea = 1},
+    {Level = 375, Quest = "FishmanQuest",   Mob = "Fishman Warrior",    NPC = Vector3.new(61122, 18, 1569), Sea = 1},
+    {Level = 450, Quest = "SkyExp1Quest",   Mob = "God's Guard",        NPC = Vector3.new(-4700, 845, -1900), Sea = 1},
+    {Level = 625, Quest = "FountainQuest",  Mob = "Water Fighter",      NPC = Vector3.new(5258, 38, 4050), Sea = 1},
+    {Level = 700, Quest = "Area1Quest",     Mob = "Raider",             NPC = Vector3.new(-425, 72, 1835), Sea = 2},
+    {Level = 875, Quest = "Area2Quest",     Mob = "Swan Pirate",        NPC = Vector3.new(632, 7, 918), Sea = 2},
+    {Level = 1000,Quest = "MarineTreeQuest",Mob = "Marine Commodore",   NPC = Vector3.new(2180, 28, -6740), Sea = 2},
+    {Level = 1100,Quest = "DeepForestQuest",Mob = "Monkey",             NPC = Vector3.new(-13234, 332, -7625), Sea = 2},
+    {Level = 1250,Quest = "HauntedQuest1",  Mob = "Reborn Skeleton",    NPC = Vector3.new(-9515, 142, 5750), Sea = 2},
+    {Level = 1350,Quest = "NutsQuest1",     Mob = "Peanut Scout",       NPC = Vector3.new(-2021, 37, -10400), Sea = 2},
+    {Level = 1500,Quest = "IceSideQuest",   Mob = "Frosty Fighter",     NPC = Vector3.new(5668, 27, -6484), Sea = 3},
+    {Level = 1700,Quest = "ForgottenQuest", Mob = "Sea Soldier",        NPC = Vector3.new(-3054, 236, -10144), Sea = 3},
+    {Level = 1800,Quest = "PiratePortQuest",Mob = "Pirate Millionaire", NPC = Vector3.new(-290, 43, 5580), Sea = 3},
+    {Level = 2000,Quest = "DragonCrewQuest",Mob = "Dragon Crew Warrior",NPC = Vector3.new(-3000, 40, -10000), Sea = 3},
 }
 
 local function GetQuestForLevel(lvl)
@@ -316,13 +341,14 @@ local function AcceptQuest(q)
 end
 
 -- ===================== MOBS =====================
+-- Busca o mob da quest do nivel (nome parcial, em toda a pasta Enemies)
 local function GetNearestMob(mobName)
     local nearest, dist = nil, math.huge
     local hrp = GetHRP(); if not hrp then return nil, math.huge end
     local enemies = Workspace:FindFirstChild("Enemies")
     if not enemies then return nil, math.huge end
     for _, v in pairs(enemies:GetChildren()) do
-        if v.Name == mobName and IsAlive(v) then
+        if v.Name:find(mobName) and IsAlive(v) then
             local mhrp = v:FindFirstChild("HumanoidRootPart")
             if mhrp then
                 local d = GetDistance(hrp, mhrp)
@@ -350,7 +376,7 @@ spawn(function()
     end
 end)
 
--- Auto Farm (mata NPCs da quest com a arma selecionada, de longe, sem clicar)
+-- Auto Farm (vai atras do NPC do nivel, posiciona, equipa e mata sem clicar)
 spawn(function()
     while true do
         if Config.AutoFarm then
@@ -362,7 +388,8 @@ spawn(function()
                 if target then
                     AttackTarget(target)
                 else
-                    TeleportTo(q.NPC + Vector3.new(0, 50, 0))
+                    -- nenhum mob por perto: vai para a area da quest do nivel
+                    TeleportTo(q.NPC + Vector3.new(0, 20, 0))
                 end
             end)
         end
@@ -405,16 +432,16 @@ spawn(function()
     end
 end)
 
--- Auto Hack de Arma (equipa arma e ataca mobs da quest, independente do Auto Farm)
+-- Auto Hack de Arma (equipa e ataca so com Auto Farm ligado)
 spawn(function()
     while true do
-        if Config.WeaponHack then
+        if Config.WeaponHack and Config.AutoFarm then
             pcall(function()
                 if not IsAlive(Character) then task.wait(0.5); return end
                 local category = Config.AutoFarmWeapon or "Soco"
-                local tool = GetBestWeapon(category)
-                if category ~= "Soco" and tool then
-                    EquipTool(tool)
+                if category ~= "Soco" then
+                    local tool = GetBestWeapon(category)
+                    if tool then EquipTool(tool) end
                 end
                 local q = State.CurrentQuest or GetQuestForLevel(GetLevel())
                 local target = GetNearestMob(q.Mob)
@@ -591,28 +618,33 @@ spawn(function()
     end
 end)
 
--- ===================== TELEPORTS =====================
+-- ===================== TELEPORTS (filtrados por Sea) =====================
 local TeleportLocations = {
-    ["Starter Island"] = Vector3.new(1070, 16, 1425),
-    ["Jungle"] = Vector3.new(-1610, 36, 150),
-    ["Pirate Village"] = Vector3.new(-1140, 4, 3827),
-    ["Desert"] = Vector3.new(900, 6, 4400),
-    ["Frozen Village"] = Vector3.new(1386, 87, -1298),
-    ["Marine Ford"] = Vector3.new(-5039, 28, 4324),
-    ["Skylands"] = Vector3.new(-4842, 717, -2623),
-    ["Prison"] = Vector3.new(5308, 1, 475),
-    ["Colosseum"] = Vector3.new(-1580, 7, -2986),
-    ["Magma Village"] = Vector3.new(-5400, 15, -5200),
-    ["Underwater City"] = Vector3.new(61122, 18, 1569),
-    ["Upper Skylands"] = Vector3.new(-4700, 845, -1900),
-    ["Fountain City"] = Vector3.new(5258, 38, 4050),
-    ["Kingdom of Rose"] = Vector3.new(-425, 72, 1835),
-    ["Cafe"] = Vector3.new(-380, 73, 290),
-    ["Graveyard"] = Vector3.new(-9515, 142, 5750),
-    ["Snow Mountain"] = Vector3.new(5668, 27, -6484),
-    ["Cursed Ship"] = Vector3.new(900, 125, 33000),
-    ["Hydra Island"] = Vector3.new(5200, 60, 350),
-    ["Floating Turtle"] = Vector3.new(-13234, 332, -7625),
+    -- Sea 1
+    {Name = "Starter Island",    Pos = Vector3.new(1070, 16, 1425),   Sea = 1},
+    {Name = "Jungle",            Pos = Vector3.new(-1610, 36, 150),   Sea = 1},
+    {Name = "Pirate Village",    Pos = Vector3.new(-1140, 4, 3827),   Sea = 1},
+    {Name = "Desert",            Pos = Vector3.new(900, 6, 4400),     Sea = 1},
+    {Name = "Frozen Village",    Pos = Vector3.new(1386, 87, -1298),  Sea = 1},
+    {Name = "Marine Ford",       Pos = Vector3.new(-5039, 28, 4324),  Sea = 1},
+    {Name = "Skylands",          Pos = Vector3.new(-4842, 717, -2623),Sea = 1},
+    {Name = "Prison",            Pos = Vector3.new(5308, 1, 475),     Sea = 1},
+    {Name = "Colosseum",         Pos = Vector3.new(-1580, 7, -2986),  Sea = 1},
+    {Name = "Magma Village",     Pos = Vector3.new(-5400, 15, -5200), Sea = 1},
+    -- Sea 2
+    {Name = "Underwater City",   Pos = Vector3.new(61122, 18, 1569),  Sea = 2},
+    {Name = "Upper Skylands",    Pos = Vector3.new(-4700, 845, -1900),Sea = 2},
+    {Name = "Fountain City",     Pos = Vector3.new(5258, 38, 4050),   Sea = 2},
+    {Name = "Kingdom of Rose",   Pos = Vector3.new(-425, 72, 1835),   Sea = 2},
+    {Name = "Cafe",              Pos = Vector3.new(-380, 73, 290),    Sea = 2},
+    {Name = "Graveyard",         Pos = Vector3.new(-9515, 142, 5750), Sea = 2},
+    {Name = "Snow Mountain",     Pos = Vector3.new(5668, 27, -6484),  Sea = 2},
+    {Name = "Cursed Ship",       Pos = Vector3.new(900, 125, 33000),  Sea = 2},
+    {Name = "Hydra Island",      Pos = Vector3.new(5200, 60, 350),    Sea = 2},
+    {Name = "Floating Turtle",   Pos = Vector3.new(-13234, 332, -7625),Sea = 2},
+    -- Sea 3 (posicoes aproximadas — ajuste se necessario)
+    {Name = "Port Town",         Pos = Vector3.new(0, 0, 0),          Sea = 3},
+    {Name = "Great Tree",        Pos = Vector3.new(0, 0, 0),          Sea = 3},
 }
 
 -- ===================== GUI =====================
@@ -733,7 +765,7 @@ local function CreateGUI()
         scroll.BackgroundTransparency = 1
         scroll.BorderSizePixel = 0
         scroll.ScrollBarThickness = 4
-        scroll.CanvasSize = UDim2.new(0, 0, 0, 1200)
+        scroll.CanvasSize = UDim2.new(0, 0, 0, 1400)
         scroll.Visible = false
         scroll.ZIndex = 10
         scroll.Parent = tabContainer
@@ -812,7 +844,7 @@ local function CreateGUI()
     farmBtn.Parent = farmScroll
     local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0, 6); fCorner.Parent = farmBtn
 
-    -- Arrow button (expand/collapse sub-menu) -- abaixo do botao, nao lado a lado
+    -- Arrow button (expand/collapse sub-menu) abaixo do botao
     local farmArrow = Instance.new("TextButton")
     farmArrow.Name = "FarmArrow"
     farmArrow.Size = UDim2.new(1, -12, 0, 26)
@@ -1005,15 +1037,24 @@ local function CreateGUI()
             subQuestBtn.Text = "Auto Quest: ON"
             subWeaponBtn.BackgroundColor3 = Color3.fromRGB(90, 160, 90)
             subWeaponBtn.Text = "Auto Hack Arma: ON"
+        else
+            -- desligar Auto Farm tambem desliga o auto equipar (WeaponHack)
+            Config.WeaponHack = false
+            subWeaponBtn.BackgroundColor3 = Color3.fromRGB(120, 50, 70)
+            subWeaponBtn.Text = "Auto Hack Arma: OFF"
         end
         applyFarmBtn()
     end
 
-    farmBtn.MouseButton1Click:Connect(function()
+    local function applyFarmState()
         setFarmState(not Config.AutoFarm)
+    end
+
+    farmBtn.MouseButton1Click:Connect(function()
+        applyFarmState()
     end)
     farmBtn.TouchTap:Connect(function()
-        setFarmState(not Config.AutoFarm)
+        applyFarmState()
     end)
 
     farmArrow.MouseButton1Click:Connect(function()
@@ -1039,13 +1080,47 @@ local function CreateGUI()
     AddToggle("Visual", "ESP", "ESP", false)
     AddToggle("Visual", "Anti-AFK", "AntiAFK", true)
 
-    -- ============ TELEPORT TAB ============
-    for name, _ in pairs(TeleportLocations) do
-        local tpName = name
-        AddButton("Teleport", "TP: " .. tpName, function()
-            TeleportTo(TeleportLocations[tpName])
-        end)
+    -- ============ TELEPORT TAB (so locais do Sea atual) ============
+    local function RefreshTeleportTab()
+        local scroll = tabFrames["Teleport"]
+        -- limpa botoes antigos
+        for _, child in pairs(scroll:GetChildren()) do
+            if child:IsA("TextButton") then child:Destroy() end
+        end
+        local currentSea = GetCurrentSea()
+        local count = 0
+        for _, loc in ipairs(TeleportLocations) do
+            if loc.Sea == currentSea then
+                AddButton("Teleport", "TP: " .. loc.Name, function()
+                    TeleportTo(loc.Pos)
+                end)
+                count = count + 1
+            end
+        end
+        if count == 0 then
+            local empty = Instance.new("TextLabel")
+            empty.Size = UDim2.new(1, -12, 0, 30)
+            empty.BackgroundTransparency = 1
+            empty.Text = "Sem locais para este Sea"
+            empty.TextColor3 = Color3.fromRGB(200, 180, 240)
+            empty.Font = Enum.Font.Gotham
+            empty.TextSize = 12
+            empty.ZIndex = 11
+            empty.Parent = scroll
+        end
     end
+
+    RefreshTeleportTab()
+    -- re-cria botoes de TP se o Sea mudar (verifica a cada 10s)
+    spawn(function()
+        while true do
+            task.wait(10)
+            local scroll = tabFrames["Teleport"]
+            if scroll and scroll.Visible then
+                RefreshTeleportTab()
+            end
+        end
+    end)
 
     -- ============ MISC TAB ============
     AddToggle("Misc", "Auto Store Fruit", "AutoStoreFruit", true)
@@ -1113,4 +1188,4 @@ local function CreateGUI()
 end
 
 CreateGUI()
-print("[Combo2X] Blox Fruits script v9 carregado.")
+print("[Combo2X] Blox Fruits script v10 carregado.")
