@@ -1294,8 +1294,8 @@ for i, t in ipairs(tabs) do
     end)
 end
 
--- Inicializa a aba 1 (Farm)
-tabs[1].fn()
+-- Inicializa a aba 1 (Farm) após a definição de todos os construtores
+-- (movido para o final do arquivo, onde buildFarmTab etc. já existem)
 
 
 --------------------------------------------------------------------------------
@@ -1615,6 +1615,9 @@ local function buildServerTab(content)
         Parent = content,
     })
 end
+
+-- Inicializa a aba 1 (Farm) agora que todos os construtores existem
+tabs[1].fn()
 
 --------------------------------------------------------------------------------
 -- LOOPS AUXILIARES (WalkSpeed, Visão do Haki)
