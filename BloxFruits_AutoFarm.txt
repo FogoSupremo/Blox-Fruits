@@ -1,17 +1,16 @@
 --[[
-  Blox Fruits — Auto Farm Script (v3)
+  Blox Fruits — Auto Farm Script (v4)
   Linguagem: Luau (Roblox)
   Alvo: Blox Fruits (Roblox)
   Uso: cole em um executor (Synapse, Krnl, Fluxus, etc.)
   Autor: Combo2X
-  Versao: 3.0
+  Versao: 4.0
 
-  Melhorias v3:
-    - Toggle do hack de arma (Auto Arma) consertado
-    - Auto Farm com seta (menu expandido): Auto Quest e Auto Arma ligam junto
-      e podem ser desligados pela seta
-    - Auto Farm realmente mata NPCs (equipa arma antes de atacar)
-    - Seletor de arma para matar NPCs dentro da seta do Auto Farm
+  Melhorias v4:
+    - Selecao de arma por categoria: Soco, Espada, Arma, Fruta
+    - Fruta usa ataques da fruta (tecla Z) no NPC
+    - Auto Farm posiciona o player a distancia segura do NPC e bate de longe
+    - Ataque automatico sem clicar na tela (soco/espada/arma/fruta)
     - Menu movel (mobile + PC), abas, tema roxo, minimizar, drag toque/mouse
 ]]
 
@@ -23,6 +22,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local VirtualUser = game:GetService("VirtualUser")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -49,8 +49,15 @@ local Config = {
     AutoQuest = false,
     AutoStats = false,
     AutoHaki = false,
-    WeaponHack = false,        -- auto hack de arma (mastery)
-    AutoFarmWeapon = "",       -- arma selecionada para matar NPCs
+    WeaponHack = false,
+    AutoFarmWeapon = "Soco",    -- Soco | Espada | Arma | Fruta
+    FarmDistance = 20,          -- distancia de seguranca do NPC (player fica aqui)
+    HitRange = 26,              -- alcance maximo do golpe (nao passa disso)
+    AttackDelay = 0.15,
+    StatPriority = "Melee",
+    TeleportSpeed = 250,
+    Minimized = false,
+    FarmExpanded = false,
     ESP = false,
     AutoRaid = false,
     AutoBounty = false,
@@ -60,66 +67,193 @@ local Config = {
     Noclip = false,
     AntiAFK = true,
     AutoStoreFruit = true,
-    FarmDistance = 25,
-    AttackDelay = 0.1,
-    StatPriority = "Melee",
-    TeleportSpeed = 250,
-    Minimized = false,
-    FarmExpanded = false,      -- seta do auto farm aberta/fechada
 }
 
 -- ===================== UTILS =====================
-local function GetLevel() return LocalPlayer.Data.Level.Value end
+local function GetLevel()
+    local data = LocalPlayer:FindFirstChild("Data")
+    if data then
+        local lvl = data:FindFirstChild("Level")
+        if lvl then return lvl.Value end
+    end
+    return 1
+end
+
 local function IsAlive(char)
     if not char then return false end
     local hum = char:FindFirstChild("Humanoid")
     if not hum then return false end
     return hum.Health > 0
 end
-local function GetDistance(a, b) return (a.Position - b.Position).Magnitude end
-local function TeleportTo(pos)
-    local hrp = GetHRP(); if not hrp then return end
-    local dist = GetDistance(hrp, CFrame.new(pos))
-    local tween = TweenService:Create(hrp, TweenInfo.new(dist / Config.TeleportSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)})
-    tween:Play(); tween.Completed:Wait()
+
+local function GetDistance(a, b)
+    if not a or not b then return math.huge end
+    local pa = (typeof(a) == "Instance") and a.Position or a
+    local pb = (typeof(b) == "Instance") and b.Position or b
+    return (pa - pb).Magnitude
 end
 
--- lista de tools da mochila
-local function GetBackpackTools()
+local function TeleportTo(pos)
+    local hrp = GetHRP(); if not hrp then return end
+    if typeof(pos) == "Instance" then pos = pos.Position end
+    local dist = GetDistance(hrp, CFrame.new(pos))
+    local tween = TweenService:Create(hrp, TweenInfo.new(dist / Config.TeleportSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)})
+    tween:Play()
+    tween.Completed:Wait()
+end
+
+-- lista de tools da mochila e personagem
+local function GetAllTools()
     local out = {}
     local bp = LocalPlayer.Backpack
-    if not bp then return out end
-    for _, t in pairs(bp:GetChildren()) do
-        if t:IsA("Tool") then table.insert(out, t) end
+    local char = Character
+    if bp then
+        for _, t in pairs(bp:GetChildren()) do
+            if t:IsA("Tool") then table.insert(out, t) end
+        end
+    end
+    if char then
+        for _, t in pairs(char:GetChildren()) do
+            if t:IsA("Tool") then table.insert(out, t) end
+        end
     end
     return out
 end
 
--- equipa a arma selecionada (ou a primeira da mochila se nenhuma selecionada)
-local function EquipWeapon(name)
-    local bp = LocalPlayer.Backpack
-    local tool = nil
-    if name and bp then tool = bp:FindFirstChild(name) end
-    if not tool then
-        for _, t in pairs(GetBackpackTools()) do
-            tool = t; break
-        end
+-- categorias de arma: Soco, Espada, Arma, Fruta
+local function MatchCategory(toolName, category)
+    local n = toolName:lower()
+    if category == "Espada" then
+        return n:find("sword") or n:find("espada") or n:find("katana") or n:find("blade") or n:find("sabre")
+    elseif category == "Arma" then
+        return n:find("gun") or n:find("arma") or n:find("rifle") or n:find("pistol") or n:find("bow") or n:find("arco") or n:find("launcher")
+    elseif category == "Fruta" then
+        return n:find("fruit") or n:find("fruta")
     end
-    if tool and tool.Parent == bp and Humanoid then
-        Humanoid:EquipTool(tool)
+    return false
+end
+
+local function GetToolsByCategory(category)
+    local out = {}
+    for _, t in pairs(GetAllTools()) do
+        if MatchCategory(t.Name, category) then table.insert(out, t) end
+    end
+    return out
+end
+
+local function GetBestWeapon(category)
+    local tools = GetToolsByCategory(category)
+    if #tools > 0 then return tools[1] end
+    return nil
+end
+
+local function CategoryAvailable(category)
+    return #GetToolsByCategory(category) > 0
+end
+
+local function EquipTool(tool)
+    if not tool then return nil end
+    local bp = LocalPlayer.Backpack
+    local hum = GetHum()
+    if tool.Parent == bp and hum then
+        hum:EquipTool(tool)
         task.wait(0.15)
     end
     return Character and Character:FindFirstChildOfClass("Tool")
+end
+
+local function UnequipTools()
+    local hum = GetHum()
+    if hum then
+        hum:UnequipTools()
+    end
+    task.wait(0.1)
 end
 
 local function GetEquippedTool()
     return Character and Character:FindFirstChildOfClass("Tool")
 end
 
-local function GetSelectedWeaponName()
-    local tool = GetEquippedTool()
-    if tool then return tool.Name end
-    return Config.AutoFarmWeapon or ""
+-- ===================== ATAQUE =====================
+-- ataca o alvo sem precisar clicar na tela (soco/espada/arma/fruta)
+local function DoAttack(category, targetPos, tool)
+    local hrp = GetHRP()
+    if not hrp then return end
+    if targetPos then
+        hrp.CFrame = CFrame.lookAt(hrp.Position, targetPos)
+    end
+
+    if category == "Soco" then
+        -- corpo a corpo: garante que nao tem tool equipada e simula clique
+        local equipped = GetEquippedTool()
+        if equipped then
+            UnequipTools()
+            task.wait(0.1)
+        end
+        VirtualUser:ClickButton1(Vector2.new(), hrp.CFrame)
+    elseif category == "Fruta" then
+        if tool then
+            tool:Activate()
+        end
+        -- ataque da fruta: dispara o primeiro movimento (tecla Z)
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Z, false, game)
+        task.wait(0.05)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Z, false, game)
+    else
+        -- Espada / Arma: ativa a tool equipada
+        local t = tool or GetEquippedTool() or GetBestWeapon(category)
+        if t then
+            if t.Parent ~= Character then
+                t = EquipTool(t)
+            end
+            if t then
+                t:Activate()
+            end
+        end
+    end
+end
+
+-- posica o player a distancia segura do NPC e ataca
+-- distancia segura = perto o bastante para acertar, longe o bastante para o NPC nao alcançar
+local function AttackTarget(target)
+    local hrp = GetHRP(); if not hrp then return false end
+    if not target or not IsAlive(target) then return false end
+    local thrp = target:FindFirstChild("HumanoidRootPart")
+    if not thrp then return false end
+
+    local category = Config.AutoFarmWeapon or "Soco"
+
+    -- calcula a posicao de seguranca: na frente do NPC, a FarmDistance de distancia
+    local safeDist = math.min(Config.FarmDistance, Config.HitRange - 2)
+    local dir = (thrp.Position - hrp.Position).Unit
+    if dir.Magnitude == 0 then dir = Vector3.new(1, 0, 0) end
+    local targetPos = thrp.Position - dir * safeDist
+    targetPos = Vector3.new(targetPos.X, hrp.Position.Y, targetPos.Z)
+
+    -- se nao estiver na posicao de seguranca, move para ela
+    local dist = (hrp.Position - targetPos).Magnitude
+    if dist > 2 then
+        hrp.CFrame = CFrame.new(targetPos)
+        task.wait(0.1)
+    end
+
+    -- olha para o NPC
+    hrp.CFrame = CFrame.lookAt(hrp.Position, thrp.Position)
+
+    -- se estiver muito perto (dentro do alcance do NPC), afasta um pouco
+    local dToMob = GetDistance(hrp, thrp)
+    if dToMob < 12 then
+        local awayDir = (hrp.Position - thrp.Position).Unit
+        if awayDir.Magnitude == 0 then awayDir = Vector3.new(0, 0, 1) end
+        hrp.CFrame = CFrame.new(thrp.Position + awayDir * safeDist)
+        task.wait(0.1)
+    end
+
+    -- ataca de longe (sem clicar na tela)
+    local tool = GetBestWeapon(category)
+    DoAttack(category, thrp.Position, tool)
+
+    return true
 end
 
 -- ===================== QUESTS =====================
@@ -185,23 +319,6 @@ local function GetNearestMob(mobName)
     return nearest, dist
 end
 
--- posiciona, equipa arma e ataca. Agora realmente mata.
-local function AttackTarget(target)
-    local hrp = GetHRP(); if not hrp then return false end
-    if not target or not IsAlive(target) then return false end
-    local thrp = target:FindFirstChild("HumanoidRootPart")
-    if not thrp then return false end
-
-    -- equipa a arma escolhida antes de atacar
-    EquipWeapon(Config.AutoFarmWeapon)
-    local tool = GetEquippedTool()
-    if not tool then return false end
-
-    hrp.CFrame = thrp.CFrame * CFrame.new(0, Config.FarmDistance, 0)
-    tool:Activate()
-    return true
-end
-
 -- ===================== LOOPS (always running, flag-gated) =====================
 
 -- Auto Quest
@@ -219,7 +336,7 @@ spawn(function()
     end
 end)
 
--- Auto Farm (mata NPCs da quest com arma selecionada)
+-- Auto Farm (mata NPCs da quest com a arma selecionada, de longe e sem clicar)
 spawn(function()
     while true do
         if Config.AutoFarm then
@@ -278,7 +395,11 @@ spawn(function()
         if Config.WeaponHack then
             pcall(function()
                 if not IsAlive(Character) then task.wait(0.5); return end
-                EquipWeapon(Config.AutoFarmWeapon)
+                local category = Config.AutoFarmWeapon or "Soco"
+                local tool = GetBestWeapon(category)
+                if category ~= "Soco" and tool then
+                    EquipTool(tool)
+                end
                 local q = State.CurrentQuest or GetQuestForLevel(GetLevel())
                 local target = GetNearestMob(q.Mob)
                 if target then AttackTarget(target) end
@@ -664,88 +785,88 @@ local function CreateGUI()
     local weaponLabel = Instance.new("TextLabel")
     weaponLabel.Size = UDim2.new(1, -6, 0, 18)
     weaponLabel.BackgroundTransparency = 1
-    weaponLabel.Text = "Arma para matar NPCs:"
+    weaponLabel.Text = "Categoria de arma para matar NPCs:"
     weaponLabel.TextColor3 = Color3.fromRGB(200,180,240)
     weaponLabel.Font = Enum.Font.Gotham
     weaponLabel.TextSize = 12
     weaponLabel.TextXAlignment = Enum.TextXAlignment.Left
     weaponLabel.Parent = farmSub
 
-    local weaponBtn = Instance.new("TextButton")
-    weaponBtn.Size = UDim2.new(1, -6, 0, 26)
-    weaponBtn.BackgroundColor3 = Color3.fromRGB(80, 40, 120)
-    weaponBtn.Text = "Arma: " .. (Config.AutoFarmWeapon ~= "" and Config.AutoFarmWeapon or "<nenhuma>")
-    weaponBtn.TextColor3 = Color3.fromRGB(255,255,255)
-    weaponBtn.Font = Enum.Font.Gotham
-    weaponBtn.TextSize = 12
-    weaponBtn.Parent = farmSub
-    local wCorner = Instance.new("UICorner"); wCorner.CornerRadius = UDim.new(0,6); wCorner.Parent = weaponBtn
-
-    -- lista suspensa de armas (visível quando aberta)
-    local weaponList = Instance.new("Frame")
-    weaponList.Name = "WeaponList"
-    weaponList.Size = UDim2.new(1, -6, 0, 0)
-    weaponList.AutomaticSize = Enum.AutomaticSize.Y
-    weaponList.BackgroundColor3 = Color3.fromRGB(55, 25, 80)
-    weaponList.BorderSizePixel = 0
-    weaponList.Visible = false
-    weaponList.Parent = farmSub
-    local wlCorner = Instance.new("UICorner"); wlCorner.CornerRadius = UDim.new(0,6); wlCorner.Parent = weaponList
-    local wlLayout = Instance.new("UIListLayout")
-    wlLayout.Padding = UDim.new(0, 3)
-    wlLayout.Parent = weaponList
-
-    local function RefreshWeaponList()
-        for _, child in pairs(weaponList:GetChildren()) do
-            if child:IsA("TextButton") then child:Destroy() end
-        end
-        local any = false
-        for _, t in pairs(GetBackpackTools()) do
-            any = true
-            local b = Instance.new("TextButton")
-            b.Size = UDim2.new(1, 0, 0, 22)
-            b.BackgroundColor3 = (t.Name == Config.AutoFarmWeapon) and Color3.fromRGB(90,160,90) or Color3.fromRGB(70,35,100)
-            b.Text = t.Name
-            b.TextColor3 = Color3.fromRGB(255,255,255)
-            b.Font = Enum.Font.Gotham
-            b.TextSize = 11
-            b.Parent = weaponList
-            local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0,4); bc.Parent = b
-            b.MouseButton1Click:Connect(function()
-                Config.AutoFarmWeapon = t.Name
-                weaponBtn.Text = "Arma: " .. t.Name
-                weaponList.Visible = false
-                RefreshWeaponList()
-            end)
-            b.TouchTap:Connect(function()
-                Config.AutoFarmWeapon = t.Name
-                weaponBtn.Text = "Arma: " .. t.Name
-                weaponList.Visible = false
-                RefreshWeaponList()
-            end)
-        end
-        if not any then
-            local b = Instance.new("TextLabel")
-            b.Size = UDim2.new(1, 0, 0, 22)
-            b.BackgroundTransparency = 1
-            b.Text = "sem tools na mochila"
-            b.TextColor3 = Color3.fromRGB(200,100,100)
-            b.Font = Enum.Font.Gotham
-            b.TextSize = 11
-            b.Parent = weaponList
+    -- botoes de categoria: Soco, Espada, Arma, Fruta
+    local categories = {"Soco", "Espada", "Arma", "Fruta"}
+    local catButtons = {}
+    local function RefreshCatButtons()
+        for _, cat in ipairs(categories) do
+            local b = catButtons[cat]
+            if b then
+                local selected = (Config.AutoFarmWeapon == cat)
+                local avail = CategoryAvailable(cat)
+                b.BackgroundColor3 = selected and Color3.fromRGB(90, 160, 90)
+                    or (avail and Color3.fromRGB(80, 40, 120) or Color3.fromRGB(60, 30, 80))
+                b.Text = cat .. (selected and " [sel]" or (avail and "" or " [indisp]"))
+            end
         end
     end
 
-    local weaponOpen = false
-    weaponBtn.MouseButton1Click:Connect(function()
-        weaponOpen = not weaponOpen
-        weaponList.Visible = weaponOpen
-        if weaponOpen then RefreshWeaponList() end
-    end)
-    weaponBtn.TouchTap:Connect(function()
-        weaponOpen = not weaponOpen
-        weaponList.Visible = weaponOpen
-        if weaponOpen then RefreshWeaponList() end
+    local catRow = Instance.new("Frame")
+    catRow.Size = UDim2.new(1, -6, 0, 28)
+    catRow.BackgroundTransparency = 1
+    catRow.Parent = farmSub
+    local catRowLayout = Instance.new("UIGridLayout")
+    catRowLayout.CellSize = UDim2.new(0.25, -2, 1, 0)
+    catRowLayout.CellPadding = UDim.new(0, 2)
+    catRowLayout.Parent = catRow
+
+    for _, cat in ipairs(categories) do
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0.25, -2, 1, 0)
+        b.BackgroundColor3 = Color3.fromRGB(80, 40, 120)
+        b.Text = cat
+        b.TextColor3 = Color3.fromRGB(255,255,255)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 11
+        b.Parent = catRow
+        local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0,6); bc.Parent = b
+        catButtons[cat] = b
+        local function pick(c)
+            return function()
+                Config.AutoFarmWeapon = c
+                RefreshCatButtons()
+            end
+        end
+        b.MouseButton1Click:Connect(pick(cat))
+        b.TouchTap:Connect(pick(cat))
+    end
+
+    RefreshCatButtons()
+
+    -- distancia de seguranca (quao longe o player fica do NPC)
+    local distLabel = Instance.new("TextLabel")
+    distLabel.Size = UDim2.new(1, -6, 0, 16)
+    distLabel.BackgroundTransparency = 1
+    distLabel.Text = "Distancia de seguranca (studs):"
+    distLabel.TextColor3 = Color3.fromRGB(200,180,240)
+    distLabel.Font = Enum.Font.Gotham
+    distLabel.TextSize = 11
+    distLabel.TextXAlignment = Enum.TextXAlignment.Left
+    distLabel.Parent = farmSub
+
+    local distInput = Instance.new("TextBox")
+    distInput.Size = UDim2.new(1, -6, 0, 24)
+    distInput.BackgroundColor3 = Color3.fromRGB(55, 25, 80)
+    distInput.Text = tostring(Config.FarmDistance)
+    distInput.TextColor3 = Color3.fromRGB(255,255,255)
+    distInput.Font = Enum.Font.Gotham
+    distInput.TextSize = 12
+    distInput.Parent = farmSub
+    local diCorner = Instance.new("UICorner"); diCorner.CornerRadius = UDim.new(0,6); diCorner.Parent = distInput
+    distInput.FocusLost:Connect(function()
+        local v = tonumber(distInput.Text)
+        if v and v > 5 and v < 60 then
+            Config.FarmDistance = v
+            Config.HitRange = math.min(v + 6, 30)
+        end
+        distInput.Text = tostring(Config.FarmDistance)
     end)
 
     -- seta do auto farm (abre/fecha sub-opcoes)
@@ -764,7 +885,7 @@ local function CreateGUI()
         Config.FarmExpanded = not Config.FarmExpanded
         farmSub.Visible = Config.FarmExpanded
         farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
-        if Config.FarmExpanded then RefreshWeaponList() end
+        if Config.FarmExpanded then RefreshCatButtons() end
     end
     farmArrow.MouseButton1Click:Connect(toggleFarmSub)
     farmArrow.TouchTap:Connect(toggleFarmSub)
@@ -786,6 +907,7 @@ local function CreateGUI()
         SetToggleBtn(farmBtn, "AutoFarm", "Auto Farm")
         SetToggleBtn(subQuestBtn, "AutoQuest", "Auto Quest")
         SetToggleBtn(subWeaponBtn, "WeaponHack", "Auto Hack Arma")
+        RefreshCatButtons()
     end
 
     local function setFarmState(value)
@@ -812,6 +934,8 @@ local function CreateGUI()
     AddToggle("Combat", "Auto Raid", "AutoRaid", false)
     AddToggle("Combat", "Auto Bounty", "AutoBounty", false)
     AddToggle("Combat", "Auto Sea Event", "AutoSeaEvent", false)
+    AddToggle("Combat", "Auto Stats", "AutoStats", false)
+    AddToggle("Combat", "Auto Haki", "AutoHaki", false)
     AddToggle("Combat", "Speed Boost", "SpeedBoost", false)
     AddToggle("Combat", "Jump Boost", "JumpBoost", false)
     AddToggle("Combat", "Noclip", "Noclip", false)
@@ -828,6 +952,7 @@ local function CreateGUI()
     end
 
     -- ---------- MISC TAB ----------
+    AddToggle("Misc", "Auto Store Fruit", "AutoStoreFruit", true)
     AddButton("Misc", "Rejoin Server", function()
         game:GetService("TeleportService"):Teleport(game.PlaceId, LocalPlayer)
     end)
@@ -893,4 +1018,4 @@ local function CreateGUI()
 end
 
 CreateGUI()
-print("[Combo2X] Blox Fruits script v3 carregado.")
+print("[Combo2X] Blox Fruits script v4 carregado.")
