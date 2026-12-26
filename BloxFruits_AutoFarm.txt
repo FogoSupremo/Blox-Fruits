@@ -1,23 +1,22 @@
 --[[
-  Blox Fruits — Auto Farm Script (v7)
+  Blox Fruits — Auto Farm Script (v8)
   Linguagem: Luau (Roblox)
   Alvo: Blox Fruits (Roblox)
   Uso: cole em um executor (Synapse, Krnl, Fluxus, etc.)
   Autor: Combo2X
-  Versao: 7.0
+  Versao: 8.0
 
-  Correcoes v7:
-    - GUI reescrita sem AutomaticSize/AutomaticCanvasSize (propriedades novas que falham em executores antigos e faziam os botoes somarem)
-    - CanvasSize fixo nas abas; botoes aparecem em Farm, Combat, Teleport, Visual e Misc
-    - TODOS os toggles com proprio handler (clique + TouchTap), ligam/desligam de verdade e nao afetam outras opcoes
-    - Arrastre da GUI: title bar (mouse + touch) robusto
-    - Minimizar (- / +): esconde/restaura o conteudo e encolhe a janela
+  Correcoes v8:
+    - GUI reescrita do zero: todos os toggles aparecem em todas as abas
+    - Setinha do Auto Farm abre/fecha o sub-menu de verdade
+    - Auto Farm ativa o loop de farm e liga Auto Quest + Auto Hack Arma
+    - Arrastre da title bar: mouse (PC) e toque (mobile)
+    - Minimizar (- / +): esconde/restaura o conteudo
     - Tema roxo, abas Farm / Combat / Teleport / Visual / Misc
-    - Auto Farm master: liga Auto Quest + Auto Hack Arma; desligaveis individualmente pela seta
     - Selecao de arma: Soco | Espada | Arma | Fruta (apenas 4 categorias)
     - Fruta equipa e dispara ataque Z no NPC
-    - Player se posiciona a distancia segura do NPC e bate sem clicar na tela
-    - Loops sempre rodando, gated por flag (ligar/desliga de verdade)
+    - Player se posiciona a distancia segura do NPC e bate sem clicar
+    - Loops gated por flag: ligar/desliga de verdade
     - Re-hook ao morrer (CharacterAdded)
 ]]
 
@@ -690,6 +689,7 @@ local function CreateGUI()
 
     -- Tabs bar
     local tabsBar = Instance.new("Frame")
+    tabsBar.Name = "TabsBar"
     tabsBar.Size = UDim2.new(1, 0, 0, 32)
     tabsBar.BackgroundColor3 = Color3.fromRGB(55, 25, 80)
     tabsBar.BorderSizePixel = 0
@@ -702,33 +702,33 @@ local function CreateGUI()
 
     local function ShowTab(name)
         for _, t in ipairs(tabs) do
-            if tabFrames[t] then tabFrames[t].Visible = (t == name) end
-            if tabButtons[t] then
-                tabButtons[t].BackgroundColor3 = (t == name) and Color3.fromRGB(120, 60, 170) or Color3.fromRGB(70, 35, 100)
-            end
+            local fr = tabFrames[t]
+            if fr then fr.Visible = (t == name) end
+            local b = tabButtons[t]
+            if b then b.BackgroundColor3 = (t == name) and Color3.fromRGB(120, 60, 170) or Color3.fromRGB(70, 35, 100) end
         end
     end
 
     for i, tabName in ipairs(tabs) do
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1/#tabs, -4, 0, 26)
-        btn.Position = UDim2.new((i-1)/#tabs, 2, 0, 3)
+        btn.Size = UDim2.new(1 / #tabs, -6, 0, 26)
+        btn.Position = UDim2.new((i - 1) / #tabs, 3, 0, 3)
         btn.BackgroundColor3 = Color3.fromRGB(70, 35, 100)
         btn.Text = tabName
-        btn.TextColor3 = Color3.fromRGB(230,200,255)
+        btn.TextColor3 = Color3.fromRGB(230, 200, 255)
         btn.Font = Enum.Font.GothamBold
         btn.TextSize = 12
         btn.ZIndex = 11
         btn.Parent = tabsBar
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
         tabButtons[tabName] = btn
-        local function switchTo(name) return function() ShowTab(name) end end
-        btn.MouseButton1Click:Connect(switchTo(tabName))
-        btn.TouchTap:Connect(switchTo(tabName))
+        btn.MouseButton1Click:Connect(function() ShowTab(tabName) end)
+        btn.TouchTap:Connect(function() ShowTab(tabName) end)
     end
 
     -- Tab content container
     local tabContainer = Instance.new("Frame")
+    tabContainer.Name = "TabContainer"
     tabContainer.Size = UDim2.new(1, -8, 1, -40)
     tabContainer.Position = UDim2.new(0, 4, 0, 36)
     tabContainer.BackgroundTransparency = 1
@@ -742,12 +742,13 @@ local function CreateGUI()
         scroll.BackgroundTransparency = 1
         scroll.BorderSizePixel = 0
         scroll.ScrollBarThickness = 4
-        scroll.CanvasSize = UDim2.new(0, 0, 0, 800)
+        scroll.CanvasSize = UDim2.new(0, 0, 0, 900)
         scroll.Visible = false
         scroll.ZIndex = 10
         scroll.Parent = tabContainer
         local layout = Instance.new("UIListLayout")
         layout.Padding = UDim.new(0, 6)
+        layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
         layout.Parent = scroll
         tabFrames[name] = scroll
         return scroll
@@ -763,7 +764,7 @@ local function CreateGUI()
     local function AddToggle(tabName, label, key, default)
         if default ~= nil then Config[key] = default end
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -6, 0, 30)
+        btn.Size = UDim2.new(1, -10, 0, 30)
         btn.BackgroundColor3 = Config[key] and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
         btn.Text = label .. ": " .. (Config[key] and "ON" or "OFF")
         btn.TextColor3 = Color3.fromRGB(255,255,255)
@@ -788,7 +789,7 @@ local function CreateGUI()
 
     local function AddButton(tabName, label, cb)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -6, 0, 30)
+        btn.Size = UDim2.new(1, -10, 0, 30)
         btn.BackgroundColor3 = Color3.fromRGB(80, 40, 120)
         btn.Text = label
         btn.TextColor3 = Color3.fromRGB(255,255,255)
@@ -805,17 +806,21 @@ local function CreateGUI()
     -- ---------- FARM TAB ----------
     local farmScroll = tabFrames["Farm"]
 
-    -- linha do header do Auto Farm: botao + seta na mesma linha (nao sobrepoem)
+    -- header do Auto Farm: botao + seta na mesma linha
     local farmHeader = Instance.new("Frame")
     farmHeader.Name = "FarmHeader"
-    farmHeader.Size = UDim2.new(1, -6, 0, 34)
+    farmHeader.Size = UDim2.new(1, -10, 0, 34)
     farmHeader.BackgroundTransparency = 1
     farmHeader.ZIndex = 10
     farmHeader.Parent = farmScroll
+    local headerLayout = Instance.new("UIListLayout")
+    headerLayout.FillDirection = Enum.FillDirection.Horizontal
+    headerLayout.Padding = UDim.new(0, 6)
+    headerLayout.Parent = farmHeader
 
     local farmBtn = Instance.new("TextButton")
+    farmBtn.Name = "FarmBtn"
     farmBtn.Size = UDim2.new(1, -34, 1, 0)
-    farmBtn.Position = UDim2.new(0, 0, 0, 0)
     farmBtn.BackgroundColor3 = Config.AutoFarm and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
     farmBtn.Text = "Auto Farm: " .. (Config.AutoFarm and "ON" or "OFF")
     farmBtn.TextColor3 = Color3.fromRGB(255,255,255)
@@ -826,8 +831,8 @@ local function CreateGUI()
     local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0,6); fCorner.Parent = farmBtn
 
     local farmArrow = Instance.new("TextButton")
+    farmArrow.Name = "FarmArrow"
     farmArrow.Size = UDim2.new(0, 28, 1, 0)
-    farmArrow.Position = UDim2.new(1, -28, 0, 0)
     farmArrow.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
     farmArrow.Text = "▶"
     farmArrow.TextColor3 = Color3.fromRGB(255,255,255)
@@ -837,16 +842,17 @@ local function CreateGUI()
     farmArrow.Parent = farmHeader
     local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0,6); faCorner.Parent = farmArrow
 
-    -- container do sub-menu (fica abaixo do header, visivel so quando expandido)
+    -- sub-menu (visivel so quando expandido)
     local farmSub = Instance.new("Frame")
     farmSub.Name = "FarmSub"
-    farmSub.Size = UDim2.new(1, -6, 0, 0)
+    farmSub.Size = UDim2.new(1, -10, 0, 0)
     farmSub.BackgroundTransparency = 1
     farmSub.Visible = false
     farmSub.ZIndex = 10
     farmSub.Parent = farmScroll
     local subLayout = Instance.new("UIListLayout")
     subLayout.Padding = UDim.new(0, 4)
+    subLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     subLayout.Parent = farmSub
 
     local subQuestBtn = AddToggle("Farm", "Auto Quest", "AutoQuest", false)
@@ -855,7 +861,7 @@ local function CreateGUI()
     subWeaponBtn.Parent = farmSub
 
     local weaponLabel = Instance.new("TextLabel")
-    weaponLabel.Size = UDim2.new(1, -6, 0, 16)
+    weaponLabel.Size = UDim2.new(1, -10, 0, 16)
     weaponLabel.BackgroundTransparency = 1
     weaponLabel.Text = "Categoria de arma para matar NPCs:"
     weaponLabel.TextColor3 = Color3.fromRGB(200,180,240)
@@ -882,13 +888,15 @@ local function CreateGUI()
     end
 
     local catRow = Instance.new("Frame")
-    catRow.Size = UDim2.new(1, -6, 0, 30)
+    catRow.Name = "CatRow"
+    catRow.Size = UDim2.new(1, -10, 0, 30)
     catRow.BackgroundTransparency = 1
     catRow.ZIndex = 10
     catRow.Parent = farmSub
     local catRowLayout = Instance.new("UIGridLayout")
     catRowLayout.CellSize = UDim2.new(0.25, -2, 1, 0)
     catRowLayout.CellPadding = UDim.new(0, 2)
+    catRowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     catRowLayout.Parent = catRow
 
     for _, cat in ipairs(categories) do
@@ -916,7 +924,7 @@ local function CreateGUI()
     RefreshCatButtons()
 
     local distLabel = Instance.new("TextLabel")
-    distLabel.Size = UDim2.new(1, -6, 0, 16)
+    distLabel.Size = UDim2.new(1, -10, 0, 16)
     distLabel.BackgroundTransparency = 1
     distLabel.Text = "Distancia de seguranca (studs):"
     distLabel.TextColor3 = Color3.fromRGB(200,180,240)
@@ -927,7 +935,7 @@ local function CreateGUI()
     distLabel.Parent = farmSub
 
     local distInput = Instance.new("TextBox")
-    distInput.Size = UDim2.new(1, -6, 0, 24)
+    distInput.Size = UDim2.new(1, -10, 0, 24)
     distInput.BackgroundColor3 = Color3.fromRGB(55, 25, 80)
     distInput.Text = tostring(Config.FarmDistance)
     distInput.TextColor3 = Color3.fromRGB(255,255,255)
@@ -953,9 +961,9 @@ local function CreateGUI()
         farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
         farmSub.Visible = Config.FarmExpanded
         if Config.FarmExpanded then
-            farmSub.Size = UDim2.new(1, -6, 0, 220)
+            farmSub.Size = UDim2.new(1, -10, 0, 220)
         else
-            farmSub.Size = UDim2.new(1, -6, 0, 0)
+            farmSub.Size = UDim2.new(1, -10, 0, 0)
         end
     end
 
@@ -1002,8 +1010,9 @@ local function CreateGUI()
 
     -- ---------- TELEPORT TAB ----------
     for name, _ in pairs(TeleportLocations) do
-        AddButton("Teleport", "TP: " .. name, function()
-            TeleportTo(TeleportLocations[name])
+        local tpName = name
+        AddButton("Teleport", "TP: " .. tpName, function()
+            TeleportTo(TeleportLocations[tpName])
         end)
     end
 
@@ -1066,4 +1075,4 @@ local function CreateGUI()
 end
 
 CreateGUI()
-print("[Combo2X] Blox Fruits script v7 carregado.")
+print("[Combo2X] Blox Fruits script v8 carregado.")
