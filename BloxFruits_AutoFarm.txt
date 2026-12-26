@@ -1,17 +1,17 @@
 --[[
-  Blox Fruits — Auto Farm Script (v8)
+  Blox Fruits — Auto Farm Script (v9)
   Linguagem: Luau (Roblox)
   Alvo: Blox Fruits (Roblox)
   Uso: cole em um executor (Synapse, Krnl, Fluxus, etc.)
   Autor: Combo2X
-  Versao: 8.0
+  Versao: 9.0
 
-  Correcoes v8:
+  Correcoes v9:
     - GUI reescrita do zero: todos os toggles aparecem em todas as abas
-    - Setinha do Auto Farm abre/fecha o sub-menu de verdade
-    - Auto Farm ativa o loop de farm e liga Auto Quest + Auto Hack Arma
-    - Arrastre da title bar: mouse (PC) e toque (mobile)
-    - Minimizar (- / +): esconde/restaura o conteudo
+    - Setinha do Auto Farm expande o sub-menu abaixo do botao (sem layout horizontal quebrado)
+    - Auto Farm liga o loop e ativa Auto Quest + Auto Hack Arma
+    - Arrastre da title bar: mouse (PC) e toque (mobile, TouchMovement)
+    - Minimizar (- / +): esconde/restaura o conteudo de verdade
     - Tema roxo, abas Farm / Combat / Teleport / Visual / Misc
     - Selecao de arma: Soco | Espada | Arma | Fruta (apenas 4 categorias)
     - Fruta equipa e dispara ataque Z no NPC
@@ -632,7 +632,7 @@ local function CreateGUI()
     main.Active = true
     main.ZIndex = 10
     main.Parent = screenGui
-    local mainCorner = Instance.new("UICorner"); mainCorner.CornerRadius = UDim.new(0,10); mainCorner.Parent = main
+    local mainCorner = Instance.new("UICorner"); mainCorner.CornerRadius = UDim.new(0, 10); mainCorner.Parent = main
 
     -- Title bar
     local titleBar = Instance.new("Frame")
@@ -643,15 +643,6 @@ local function CreateGUI()
     titleBar.Active = true
     titleBar.ZIndex = 11
     titleBar.Parent = main
-    local tbCorner = Instance.new("UICorner"); tbCorner.CornerRadius = UDim.new(0,10); tbCorner.Parent = titleBar
-
-    local tbFill = Instance.new("Frame")
-    tbFill.Size = UDim2.new(1, 0, 0.5, 0)
-    tbFill.Position = UDim2.new(0, 0, 0.5, 0)
-    tbFill.BackgroundColor3 = Color3.fromRGB(70, 30, 100)
-    tbFill.BorderSizePixel = 0
-    tbFill.ZIndex = 10
-    tbFill.Parent = titleBar
 
     local title = Instance.new("TextLabel")
     title.Size = UDim2.new(1, -90, 1, 0)
@@ -671,12 +662,12 @@ local function CreateGUI()
     minBtn.Position = UDim2.new(1, -34, 0, 4)
     minBtn.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
     minBtn.Text = "-"
-    minBtn.TextColor3 = Color3.fromRGB(255,255,255)
+    minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     minBtn.Font = Enum.Font.GothamBold
     minBtn.TextSize = 18
     minBtn.ZIndex = 12
     minBtn.Parent = titleBar
-    local minCorner = Instance.new("UICorner"); minCorner.CornerRadius = UDim.new(0,6); minCorner.Parent = minBtn
+    local minCorner = Instance.new("UICorner"); minCorner.CornerRadius = UDim.new(0, 6); minCorner.Parent = minBtn
 
     -- Content area
     local content = Instance.new("Frame")
@@ -711,8 +702,8 @@ local function CreateGUI()
 
     for i, tabName in ipairs(tabs) do
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1 / #tabs, -6, 0, 26)
-        btn.Position = UDim2.new((i - 1) / #tabs, 3, 0, 3)
+        btn.Size = UDim2.new(0.2, -10, 0, 26)
+        btn.Position = UDim2.new((i - 1) * 0.2, 5, 0, 3)
         btn.BackgroundColor3 = Color3.fromRGB(70, 35, 100)
         btn.Text = tabName
         btn.TextColor3 = Color3.fromRGB(230, 200, 255)
@@ -720,7 +711,7 @@ local function CreateGUI()
         btn.TextSize = 12
         btn.ZIndex = 11
         btn.Parent = tabsBar
-        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
         tabButtons[tabName] = btn
         btn.MouseButton1Click:Connect(function() ShowTab(tabName) end)
         btn.TouchTap:Connect(function() ShowTab(tabName) end)
@@ -742,7 +733,7 @@ local function CreateGUI()
         scroll.BackgroundTransparency = 1
         scroll.BorderSizePixel = 0
         scroll.ScrollBarThickness = 4
-        scroll.CanvasSize = UDim2.new(0, 0, 0, 900)
+        scroll.CanvasSize = UDim2.new(0, 0, 0, 1200)
         scroll.Visible = false
         scroll.ZIndex = 10
         scroll.Parent = tabContainer
@@ -756,96 +747,88 @@ local function CreateGUI()
 
     for _, t in ipairs(tabs) do MakeScrollTab(t) end
 
-    local function SetToggleBtn(btn, key, label)
-        btn.BackgroundColor3 = Config[key] and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
-        btn.Text = label .. ": " .. (Config[key] and "ON" or "OFF")
-    end
-
     local function AddToggle(tabName, label, key, default)
         if default ~= nil then Config[key] = default end
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -10, 0, 30)
+        btn.Size = UDim2.new(1, -12, 0, 30)
         btn.BackgroundColor3 = Config[key] and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
         btn.Text = label .. ": " .. (Config[key] and "ON" or "OFF")
-        btn.TextColor3 = Color3.fromRGB(255,255,255)
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
         btn.Font = Enum.Font.Gotham
         btn.TextSize = 12
         btn.ZIndex = 11
         btn.Parent = tabFrames[tabName]
-        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
         local function apply()
-            SetToggleBtn(btn, key, label)
+            btn.BackgroundColor3 = Config[key] and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+            btn.Text = label .. ": " .. (Config[key] and "ON" or "OFF")
         end
         btn.MouseButton1Click:Connect(function()
             Config[key] = not Config[key]
             apply()
+            if key == "AutoFarm" then
+                applyFarmState()
+            end
         end)
         btn.TouchTap:Connect(function()
             Config[key] = not Config[key]
             apply()
+            if key == "AutoFarm" then
+                applyFarmState()
+            end
         end)
         return btn
     end
 
     local function AddButton(tabName, label, cb)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -10, 0, 30)
+        btn.Size = UDim2.new(1, -12, 0, 30)
         btn.BackgroundColor3 = Color3.fromRGB(80, 40, 120)
         btn.Text = label
-        btn.TextColor3 = Color3.fromRGB(255,255,255)
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
         btn.Font = Enum.Font.Gotham
         btn.TextSize = 12
         btn.ZIndex = 11
         btn.Parent = tabFrames[tabName]
-        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,6); c.Parent = btn
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
         btn.MouseButton1Click:Connect(cb)
         btn.TouchTap:Connect(cb)
         return btn
     end
 
-    -- ---------- FARM TAB ----------
+    -- ============ FARM TAB ============
     local farmScroll = tabFrames["Farm"]
 
-    -- header do Auto Farm: botao + seta na mesma linha
-    local farmHeader = Instance.new("Frame")
-    farmHeader.Name = "FarmHeader"
-    farmHeader.Size = UDim2.new(1, -10, 0, 34)
-    farmHeader.BackgroundTransparency = 1
-    farmHeader.ZIndex = 10
-    farmHeader.Parent = farmScroll
-    local headerLayout = Instance.new("UIListLayout")
-    headerLayout.FillDirection = Enum.FillDirection.Horizontal
-    headerLayout.Padding = UDim.new(0, 6)
-    headerLayout.Parent = farmHeader
-
+    -- Auto Farm button (master toggle)
     local farmBtn = Instance.new("TextButton")
     farmBtn.Name = "FarmBtn"
-    farmBtn.Size = UDim2.new(1, -34, 1, 0)
+    farmBtn.Size = UDim2.new(1, -12, 0, 34)
     farmBtn.BackgroundColor3 = Config.AutoFarm and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
     farmBtn.Text = "Auto Farm: " .. (Config.AutoFarm and "ON" or "OFF")
-    farmBtn.TextColor3 = Color3.fromRGB(255,255,255)
-    farmBtn.Font = Enum.Font.Gotham
+    farmBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    farmBtn.Font = Enum.Font.GothamBold
     farmBtn.TextSize = 13
     farmBtn.ZIndex = 11
-    farmBtn.Parent = farmHeader
-    local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0,6); fCorner.Parent = farmBtn
+    farmBtn.Parent = farmScroll
+    local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0, 6); fCorner.Parent = farmBtn
 
+    -- Arrow button (expand/collapse sub-menu) -- abaixo do botao, nao lado a lado
     local farmArrow = Instance.new("TextButton")
     farmArrow.Name = "FarmArrow"
-    farmArrow.Size = UDim2.new(0, 28, 1, 0)
+    farmArrow.Size = UDim2.new(1, -12, 0, 26)
     farmArrow.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
-    farmArrow.Text = "▶"
-    farmArrow.TextColor3 = Color3.fromRGB(255,255,255)
+    farmArrow.Text = "▶ Opcoes do Auto Farm"
+    farmArrow.TextColor3 = Color3.fromRGB(255, 255, 255)
     farmArrow.Font = Enum.Font.GothamBold
-    farmArrow.TextSize = 16
-    farmArrow.ZIndex = 12
-    farmArrow.Parent = farmHeader
-    local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0,6); faCorner.Parent = farmArrow
+    farmArrow.TextSize = 12
+    farmArrow.ZIndex = 11
+    farmArrow.Parent = farmScroll
+    local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0, 6); faCorner.Parent = farmArrow
 
-    -- sub-menu (visivel so quando expandido)
+    -- Sub-menu frame (inicia escondido)
     local farmSub = Instance.new("Frame")
     farmSub.Name = "FarmSub"
-    farmSub.Size = UDim2.new(1, -10, 0, 0)
+    farmSub.Size = UDim2.new(1, -12, 0, 0)
     farmSub.BackgroundTransparency = 1
     farmSub.Visible = false
     farmSub.ZIndex = 10
@@ -855,23 +838,65 @@ local function CreateGUI()
     subLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     subLayout.Parent = farmSub
 
-    local subQuestBtn = AddToggle("Farm", "Auto Quest", "AutoQuest", false)
+    -- Auto Quest toggle (direto no sub-menu)
+    local subQuestBtn = Instance.new("TextButton")
+    subQuestBtn.Name = "SubQuestBtn"
+    subQuestBtn.Size = UDim2.new(1, -12, 0, 28)
+    subQuestBtn.BackgroundColor3 = Config.AutoQuest and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+    subQuestBtn.Text = "Auto Quest: " .. (Config.AutoQuest and "ON" or "OFF")
+    subQuestBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    subQuestBtn.Font = Enum.Font.Gotham
+    subQuestBtn.TextSize = 11
+    subQuestBtn.ZIndex = 11
     subQuestBtn.Parent = farmSub
-    local subWeaponBtn = AddToggle("Farm", "Auto Hack Arma", "WeaponHack", false)
-    subWeaponBtn.Parent = farmSub
+    local sqCorner = Instance.new("UICorner"); sqCorner.CornerRadius = UDim.new(0, 6); sqCorner.Parent = subQuestBtn
+    subQuestBtn.MouseButton1Click:Connect(function()
+        Config.AutoQuest = not Config.AutoQuest
+        subQuestBtn.BackgroundColor3 = Config.AutoQuest and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+        subQuestBtn.Text = "Auto Quest: " .. (Config.AutoQuest and "ON" or "OFF")
+    end)
+    subQuestBtn.TouchTap:Connect(function()
+        Config.AutoQuest = not Config.AutoQuest
+        subQuestBtn.BackgroundColor3 = Config.AutoQuest and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+        subQuestBtn.Text = "Auto Quest: " .. (Config.AutoQuest and "ON" or "OFF")
+    end)
 
+    -- Weapon Hack toggle (direto no sub-menu)
+    local subWeaponBtn = Instance.new("TextButton")
+    subWeaponBtn.Name = "SubWeaponBtn"
+    subWeaponBtn.Size = UDim2.new(1, -12, 0, 28)
+    subWeaponBtn.BackgroundColor3 = Config.WeaponHack and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+    subWeaponBtn.Text = "Auto Hack Arma: " .. (Config.WeaponHack and "ON" or "OFF")
+    subWeaponBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    subWeaponBtn.Font = Enum.Font.Gotham
+    subWeaponBtn.TextSize = 11
+    subWeaponBtn.ZIndex = 11
+    subWeaponBtn.Parent = farmSub
+    local swCorner = Instance.new("UICorner"); swCorner.CornerRadius = UDim.new(0, 6); swCorner.Parent = subWeaponBtn
+    subWeaponBtn.MouseButton1Click:Connect(function()
+        Config.WeaponHack = not Config.WeaponHack
+        subWeaponBtn.BackgroundColor3 = Config.WeaponHack and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+        subWeaponBtn.Text = "Auto Hack Arma: " .. (Config.WeaponHack and "ON" or "OFF")
+    end)
+    subWeaponBtn.TouchTap:Connect(function()
+        Config.WeaponHack = not Config.WeaponHack
+        subWeaponBtn.BackgroundColor3 = Config.WeaponHack and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+        subWeaponBtn.Text = "Auto Hack Arma: " .. (Config.WeaponHack and "ON" or "OFF")
+    end)
+
+    -- Weapon category label
     local weaponLabel = Instance.new("TextLabel")
-    weaponLabel.Size = UDim2.new(1, -10, 0, 16)
+    weaponLabel.Size = UDim2.new(1, -12, 0, 16)
     weaponLabel.BackgroundTransparency = 1
-    weaponLabel.Text = "Categoria de arma para matar NPCs:"
-    weaponLabel.TextColor3 = Color3.fromRGB(200,180,240)
+    weaponLabel.Text = "Categoria para matar NPCs:"
+    weaponLabel.TextColor3 = Color3.fromRGB(200, 180, 240)
     weaponLabel.Font = Enum.Font.Gotham
     weaponLabel.TextSize = 11
     weaponLabel.TextXAlignment = Enum.TextXAlignment.Left
     weaponLabel.ZIndex = 11
     weaponLabel.Parent = farmSub
 
-    -- botoes de categoria: Soco, Espada, Arma, Fruta
+    -- Category buttons row
     local categories = {"Soco", "Espada", "Arma", "Fruta"}
     local catButtons = {}
     local function RefreshCatButtons()
@@ -889,61 +914,63 @@ local function CreateGUI()
 
     local catRow = Instance.new("Frame")
     catRow.Name = "CatRow"
-    catRow.Size = UDim2.new(1, -10, 0, 30)
+    catRow.Size = UDim2.new(1, -12, 0, 30)
     catRow.BackgroundTransparency = 1
     catRow.ZIndex = 10
     catRow.Parent = farmSub
-    local catRowLayout = Instance.new("UIGridLayout")
-    catRowLayout.CellSize = UDim2.new(0.25, -2, 1, 0)
-    catRowLayout.CellPadding = UDim.new(0, 2)
+    local catRowLayout = Instance.new("UIListLayout")
+    catRowLayout.FillDirection = Enum.FillDirection.Horizontal
+    catRowLayout.Padding = UDim.new(0, 4)
     catRowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     catRowLayout.Parent = catRow
 
     for _, cat in ipairs(categories) do
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(0.25, -2, 1, 0)
+        b.Size = UDim2.new(0.25, -4, 1, 0)
         b.BackgroundColor3 = Color3.fromRGB(80, 40, 120)
         b.Text = cat
-        b.TextColor3 = Color3.fromRGB(255,255,255)
+        b.TextColor3 = Color3.fromRGB(255, 255, 255)
         b.Font = Enum.Font.GothamBold
         b.TextSize = 11
         b.ZIndex = 11
         b.Parent = catRow
-        local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0,6); bc.Parent = b
+        local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = b
         catButtons[cat] = b
-        local function pick(c)
-            return function()
-                Config.AutoFarmWeapon = c
-                RefreshCatButtons()
-            end
-        end
-        b.MouseButton1Click:Connect(pick(cat))
-        b.TouchTap:Connect(pick(cat))
+        b.MouseButton1Click:Connect(function()
+            Config.AutoFarmWeapon = cat
+            RefreshCatButtons()
+        end)
+        b.TouchTap:Connect(function()
+            Config.AutoFarmWeapon = cat
+            RefreshCatButtons()
+        end)
     end
 
     RefreshCatButtons()
 
+    -- Distance label
     local distLabel = Instance.new("TextLabel")
-    distLabel.Size = UDim2.new(1, -10, 0, 16)
+    distLabel.Size = UDim2.new(1, -12, 0, 16)
     distLabel.BackgroundTransparency = 1
     distLabel.Text = "Distancia de seguranca (studs):"
-    distLabel.TextColor3 = Color3.fromRGB(200,180,240)
+    distLabel.TextColor3 = Color3.fromRGB(200, 180, 240)
     distLabel.Font = Enum.Font.Gotham
     distLabel.TextSize = 11
     distLabel.TextXAlignment = Enum.TextXAlignment.Left
     distLabel.ZIndex = 11
     distLabel.Parent = farmSub
 
+    -- Distance input
     local distInput = Instance.new("TextBox")
-    distInput.Size = UDim2.new(1, -10, 0, 24)
+    distInput.Size = UDim2.new(1, -12, 0, 24)
     distInput.BackgroundColor3 = Color3.fromRGB(55, 25, 80)
     distInput.Text = tostring(Config.FarmDistance)
-    distInput.TextColor3 = Color3.fromRGB(255,255,255)
+    distInput.TextColor3 = Color3.fromRGB(255, 255, 255)
     distInput.Font = Enum.Font.Gotham
     distInput.TextSize = 12
     distInput.ZIndex = 11
     distInput.Parent = farmSub
-    local diCorner = Instance.new("UICorner"); diCorner.CornerRadius = UDim.new(0,6); diCorner.Parent = distInput
+    local diCorner = Instance.new("UICorner"); diCorner.CornerRadius = UDim.new(0, 6); diCorner.Parent = distInput
     distInput.FocusLost:Connect(function()
         local v = tonumber(distInput.Text)
         if v and v > 5 and v < 60 then
@@ -953,29 +980,31 @@ local function CreateGUI()
         distInput.Text = tostring(Config.FarmDistance)
     end)
 
+    -- Apply farm state (update buttons + sub-menu visibility)
     local function applyFarmBtn()
-        SetToggleBtn(farmBtn, "AutoFarm", "Auto Farm")
-        SetToggleBtn(subQuestBtn, "AutoQuest", "Auto Quest")
-        SetToggleBtn(subWeaponBtn, "WeaponHack", "Auto Hack Arma")
-        RefreshCatButtons()
-        farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
+        local bg = Config.AutoFarm and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
+        farmBtn.BackgroundColor3 = bg
+        farmBtn.Text = "Auto Farm: " .. (Config.AutoFarm and "ON" or "OFF")
+        farmArrow.Text = Config.FarmExpanded and "▼ Opcoes do Auto Farm" or "▶ Opcoes do Auto Farm"
         farmSub.Visible = Config.FarmExpanded
         if Config.FarmExpanded then
-            farmSub.Size = UDim2.new(1, -10, 0, 220)
+            farmSub.Size = UDim2.new(1, -12, 0, 220)
         else
-            farmSub.Size = UDim2.new(1, -10, 0, 0)
+            farmSub.Size = UDim2.new(1, -12, 0, 0)
         end
     end
 
+    -- Set farm master state
     local function setFarmState(value)
         if Config.AutoFarm == value then return end
         Config.AutoFarm = value
         if value then
             Config.AutoQuest = true
             Config.WeaponHack = true
-        else
-            Config.AutoQuest = false
-            Config.WeaponHack = false
+            subQuestBtn.BackgroundColor3 = Color3.fromRGB(90, 160, 90)
+            subQuestBtn.Text = "Auto Quest: ON"
+            subWeaponBtn.BackgroundColor3 = Color3.fromRGB(90, 160, 90)
+            subWeaponBtn.Text = "Auto Hack Arma: ON"
         end
         applyFarmBtn()
     end
@@ -987,14 +1016,16 @@ local function CreateGUI()
         setFarmState(not Config.AutoFarm)
     end)
 
-    local function toggleFarmSub()
+    farmArrow.MouseButton1Click:Connect(function()
         Config.FarmExpanded = not Config.FarmExpanded
         applyFarmBtn()
-    end
-    farmArrow.MouseButton1Click:Connect(toggleFarmSub)
-    farmArrow.TouchTap:Connect(toggleFarmSub)
+    end)
+    farmArrow.TouchTap:Connect(function()
+        Config.FarmExpanded = not Config.FarmExpanded
+        applyFarmBtn()
+    end)
 
-    -- ---------- COMBAT TAB ----------
+    -- ============ COMBAT TAB ============
     AddToggle("Combat", "Auto Raid", "AutoRaid", false)
     AddToggle("Combat", "Auto Bounty", "AutoBounty", false)
     AddToggle("Combat", "Auto Sea Event", "AutoSeaEvent", false)
@@ -1004,11 +1035,11 @@ local function CreateGUI()
     AddToggle("Combat", "Jump Boost", "JumpBoost", false)
     AddToggle("Combat", "Noclip", "Noclip", false)
 
-    -- ---------- VISUAL TAB ----------
+    -- ============ VISUAL TAB ============
     AddToggle("Visual", "ESP", "ESP", false)
     AddToggle("Visual", "Anti-AFK", "AntiAFK", true)
 
-    -- ---------- TELEPORT TAB ----------
+    -- ============ TELEPORT TAB ============
     for name, _ in pairs(TeleportLocations) do
         local tpName = name
         AddButton("Teleport", "TP: " .. tpName, function()
@@ -1016,7 +1047,7 @@ local function CreateGUI()
         end)
     end
 
-    -- ---------- MISC TAB ----------
+    -- ============ MISC TAB ============
     AddToggle("Misc", "Auto Store Fruit", "AutoStoreFruit", true)
     AddButton("Misc", "Rejoin Server", function()
         game:GetService("TeleportService"):Teleport(game.PlaceId, LocalPlayer)
@@ -1042,10 +1073,16 @@ local function CreateGUI()
         end
     end
     setMinimized(minimized)
-    minBtn.MouseButton1Click:Connect(function() setMinimized(not minimized) end)
-    minBtn.TouchTap:Connect(function() setMinimized(not minimized) end)
+    minBtn.MouseButton1Click:Connect(function()
+        dragging = false
+        setMinimized(not minimized)
+    end)
+    minBtn.TouchTap:Connect(function()
+        dragging = false
+        setMinimized(not minimized)
+    end)
 
-    -- Drag (mouse + touch) na title bar
+    -- Drag (mouse + touch) on title bar
     local dragging = false
     local dragStart, startPos
 
@@ -1058,7 +1095,8 @@ local function CreateGUI()
     end)
 
     UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.TouchMovement then
             local delta = input.Position - dragStart
             main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
@@ -1075,4 +1113,4 @@ local function CreateGUI()
 end
 
 CreateGUI()
-print("[Combo2X] Blox Fruits script v8 carregado.")
+print("[Combo2X] Blox Fruits script v9 carregado.")
