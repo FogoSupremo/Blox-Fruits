@@ -1,19 +1,19 @@
 --[[
-╔═════════════════════════════════════════════════════════════════════╗
+╔══════════════════════════════════════════════════════════════════════╗
 ║  Blox Fruits — Auto Farm Suite                                    ║
 ║  Linguagem: Luau (Roblox)                                         ║
 ║  Runtime: executor de Roblox                                      ║
 ║  Alvo: Blox Fruits                                                ║
 ║                                                                   ║
 ║  Recursos:                                                        ║
-║   • Auto Farm com sub-menu (seta ao lado da opção)                ║
-║   • Voo automático acima do NPC (sem opção de ligar/desligar)     ║
-║   • Alcance de soco aumentado (acerte o NPC de longe)             ║
+║   • Auto Farm com sub-menu móvel (seta ao lado da opção)          ║
+║   • Voo automático acima do NPC (sem toggle de voo)               ║
+║   • Alcance de soco aumentado (HitRange)                          ║
 ║   • Auto Aura — Armamento (Haki)                                  ║
-║   • Auto Quest — missão de acordo com o nível do player         ║
+║   • Auto Quest — missão de acordo com o nível                   ║
 ║   • Auto Kill — ataca o NPC sozinho com o item selecionado        ║
 ║   • Seletor de arma/item para ataque                              ║
-╚═════════════════════════════════════════════════════════════════════╝
+╚══════════════════════════════════════════════════════════════════════╝
 
 Valores marcados com "-- FILL:" dependem da build atual do jogo e
 devem ser preenchidos antes de usar. Instruções no README.md deste projeto.
@@ -50,9 +50,6 @@ local CFG = {
     -- FILL: abrir o Explorer do jogo (ex. Dex Explorer) e localizar a pasta que
     -- guarda os modelos de NPC. Nome típico: "Enemies".
     EnemiesFolderName = "Enemies",
-    -- Distância de segurança em studs: o script para neste ponto do inimigo
-    -- para atacar sem entrar no alcance de ataque do NPC.
-    SafeDistance = 28,
     -- Distância máxima para considerar um inimigo elegível ao farme
     MaxTargetDistance = 500,
     -- Altura em studs acima do NPC quando voando (voo é automático, sem toggle)
@@ -87,6 +84,7 @@ local State = {
     SubOpen = false,
     DropFrame = nil,
     HoverTarget = nil,               -- alvo atual sobre o qual o player pair/voa
+    HoverDir = Vector3.new(1, 0, 0), -- direção fixa do deslocamento horizontal
     SubMenuBtns = {},                -- referências aos toggles do sub-menu
 }
 
@@ -202,6 +200,8 @@ local function getEquippedTool()
     return nil
 end
 
+-- Ataque real com a tool selecionada. Ativa a tool diretamente (não re-busca
+-- a tool equipada, que demora um frame a replicar depois do EquipTool).
 local function attackWith(tool)
     if not tool then return end
     pcall(function()
@@ -211,23 +211,24 @@ local function attackWith(tool)
     -- ReplicatedStorage.Remotes.CommF_:InvokeServer("Click", tool)
 end
 
--- Ponto de ataque: fica a HitRange do inimigo, de frente para ele
-local function safePosition(enemyRoot, distance)
-    local hrp = getHRP()
-    if not hrp or not enemyRoot then return CFrame.new(0, 0, 0) end
-    local dir = hrp.Position - enemyRoot.Position
-    if dir.Magnitude == 0 then dir = Vector3.new(1, 0, 0) else dir = dir.Unit end
-    return CFrame.new(enemyRoot.Position + dir * (distance or CFG.HitRange), enemyRoot.Position)
+-- Ponto de ataque: fica a HitRange do inimigo, na altura do voo, de frente para ele
+local function safePosition(enemyRoot, distance, dir)
+    if not enemyRoot then return CFrame.new(0, 0, 0) end
+    local direction = dir or Vector3.new(1, 0, 0)
+    local targetPos = enemyRoot.Position + direction * (distance or CFG.HitRange)
+    targetPos = Vector3.new(targetPos.X, enemyRoot.Position.Y + CFG.FlyHeight, targetPos.Z)
+    return CFrame.new(targetPos, enemyRoot.Position)
 end
 
 --------------------------------------------------------------------------------
 -- NOTIFICAÇÃO / STATUS
 --------------------------------------------------------------------------------
+local StatusLabel = nil
 local function notify(text, color)
     pcall(function()
         if StatusLabel then
             StatusLabel.Text = text
-            StatusLabel.TextColor3 = color or C.TextDim
+            StatusLabel.TextColor3 = color or Color3.fromRGB(160, 160, 170)
         end
     end)
 end
@@ -308,7 +309,7 @@ local function startThread(name, fn)
 end
 
 -- Voo contínuo acima do alvo: posiciona o player pairando (não teleporte único).
--- Roda a cada frame via Heartbeat enquanto houver alvo e Auto Farm ligado.
+-- Roda a cada frame via task.wait() enquanto houver alvo e Auto Farm ligado.
 local function hoverLoop()
     while true do
         if CFG.AutoFarm and State.HoverTarget then
@@ -318,8 +319,7 @@ local function hoverLoop()
             if root and myHum and myHrp then
                 myHum.PlatformStand = true
                 myHum.AutoRotate = false
-                local tp = root.Position
-                myHrp.CFrame = CFrame.new(tp + Vector3.new(0, CFG.FlyHeight, 0), tp)
+                myHrp.CFrame = safePosition(root, CFG.HitRange, State.HoverDir)
             end
         else
             -- Sem alvo ou farm desligado: devolve controles normais ao personagem
@@ -340,18 +340,24 @@ local function autoFarmLoop()
             if enemy then
                 local root = enemy:FindFirstChild("HumanoidRootPart")
                 local hum = enemy:FindFirstChildOfClass("Humanoid")
-                if root and hum and hum.Health > 0 then
-                    -- Mantém o player pairando acima do alvo (voo contínuo)
+                local myHrp = getHRP()
+                if root and hum and hum.Health > 0 and myHrp then
+                    -- Trava o alvo e a direção de deslocamento (parado = não orbita)
                     State.HoverTarget = enemy
-                    local myHrp = getHRP()
-                    if myHrp then
-                        -- Posiciona no alcance de soco (HitRange), de frente para o NPC
-                        myHrp.CFrame = safePosition(root, CFG.HitRange)
+                    local d = myHrp.Position - root.Position
+                    if d.Magnitude == 0 then
+                        d = Vector3.new(1, 0, 0)
+                    else
+                        d = d.Unit
                     end
-                    -- Auto Kill: ataca com o item selecionado
+                    State.HoverDir = d
+                    -- Auto Kill: equipa o item selecionado e ataca o npc com ele
                     local tool = CFG.Weapon or getEquippedTool()
-                    equipTool(tool)
-                    attackWith(getEquippedTool())
+                    if tool then
+                        equipTool(tool)
+                        task.wait() -- deixa o equip replicar antes de ativar
+                        attackWith(tool)
+                    end
                 else
                     State.HoverTarget = nil
                 end
@@ -376,10 +382,13 @@ local function autoAuraLoop()
                 -- Se mesmo após tentativas o Armamento não estiver ativo,
                 -- o player não tem a aura: avisa e desliga a opção sozinho.
                 if failStreak >= 3 then
-                    notify("Sem Armamento detectado. Auto Aura desligado.", C.Red)
+                    notify("Sem Armamento detectado. Auto Aura desligado.", Color3.fromRGB(220, 60, 60))
                     CFG.AutoAura = false
                     local btn = State.SubMenuBtns.AutoAura
-                    if btn then applyToggle(btn, false) end
+                    if btn then
+                        btn.Text = "○ DESLIGADO"
+                        btn.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
+                    end
                     failStreak = 0
                 end
             else
@@ -526,24 +535,37 @@ UserInputService.InputBegan:Connect(function(input, processed)
     end
 end)
 
--- Arrastar janela
-local dragging, dragStart, startPos = false, nil, nil
-MainFrame.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = MainFrame.Position
-    end
-end)
-MainFrame.InputEnded:Connect(function()
-    dragging = false
-end)
+-- Arrastar janelas (serve tanto para a principal quanto para o sub-menu móvel)
+local DraggingFrame = nil
+local DragStart = nil
+local StartPos = nil
+
+local function makeDraggable(frame)
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            DraggingFrame = frame
+            DragStart = input.Position
+            StartPos = frame.Position
+        end
+    end)
+    frame.InputEnded:Connect(function()
+        if DraggingFrame == frame then
+            DraggingFrame = nil
+        end
+    end)
+end
+
 UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-        local delta = input.Position - dragStart
-        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    if DraggingFrame and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - DragStart
+        DraggingFrame.Position = UDim2.new(
+            StartPos.X.Scale, StartPos.X.Offset + delta.X,
+            StartPos.Y.Scale, StartPos.Y.Offset + delta.Y
+        )
     end
 end)
+
+makeDraggable(MainFrame)
 
 -- Container de opções
 local Container = create("ScrollingFrame", {
@@ -557,13 +579,10 @@ local Container = create("ScrollingFrame", {
     ScrollBarImageColor3 = C.Accent,
     Parent = MainFrame,
 })
-local ListLayout = create("UIListLayout", {
-    Padding = UDim.new(0, 6),
-    SortOrder = Enum.SortOrder.LayoutOrder,
-}, Container)
+create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, Container)
 create("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }, Container)
 
-local StatusLabel = create("TextLabel", {
+StatusLabel = create("TextLabel", {
     Size = UDim2.new(1, -20, 0, 22),
     Position = UDim2.new(0, 10, 1, -26),
     BackgroundTransparency = 1,
@@ -678,10 +697,6 @@ local arrowBtn = create("TextButton", {
 })
 create("UICorner", { CornerRadius = UDim.new(0, 6) }, arrowBtn)
 
-local function refreshSubButtons()
-    -- nada a fazer aqui; os botões são guardados ao abrir o sub-menu
-end
-
 local function syncSubMenuButtons()
     local b = State.SubMenuBtns
     if not b then return end
@@ -706,7 +721,7 @@ farmToggle.MouseButton1Click:Connect(function()
     end
 end)
 
--- ---------- Sub-menu (abre ao clicar na seta) ----------
+-- ---------- Sub-menu (abre ao clicar na seta; é móvel) ----------
 local function closeSubMenu()
     if State.SubMenu then
         State.SubMenu:Destroy()
@@ -737,6 +752,7 @@ local function openSubMenu()
     State.SubMenu = sub
     create("UICorner", { CornerRadius = UDim.new(0, 8) }, sub)
     create("UIStroke", { Color = C.Border, Thickness = 1 }, sub)
+    makeDraggable(sub) -- sub-menu também pode ser arrastado pela tela
 
     create("TextLabel", {
         Size = UDim2.new(1, -10, 0, 20),
@@ -832,7 +848,7 @@ local function openSubMenu()
         TextXAlignment = Enum.TextXAlignment.Left,
         Parent = hitRangeRow,
     })
-    local hitRangeBox = create("TextBox", {
+    local hitRangeBox = create("TextButton", {
         Size = UDim2.new(0, 70, 0, 24),
         Position = UDim2.new(1, -80, 0, 8),
         BackgroundColor3 = C.Background,
@@ -843,6 +859,9 @@ local function openSubMenu()
         Parent = hitRangeRow,
     })
     create("UICorner", { CornerRadius = UDim.new(0, 4) }, hitRangeBox)
+    hitRangeBox.MouseButton1Click:Connect(function()
+        hitRangeBox:CaptureFocus()
+    end)
     hitRangeBox.FocusLost:Connect(function()
         local v = tonumber(hitRangeBox.Text)
         if v and v > 0 then
