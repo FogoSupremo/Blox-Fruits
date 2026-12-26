@@ -1,17 +1,18 @@
 --[[
-  Blox Fruits — Auto Farm Script (v5)
+  Blox Fruits — Auto Farm Script (v6)
   Linguagem: Luau (Roblox)
   Alvo: Blox Fruits (Roblox)
   Uso: cole em um executor (Synapse, Krnl, Fluxus, etc.)
   Autor: Combo2X
-  Versao: 5.0
+  Versao: 6.0
 
-  Melhorias v5:
-    - GUI reescrita: todos os toggles funcionam de forma independente
-    - Arrastre movel (mobile + PC) na title bar
-    - Minimizar (- / +) funcional
+  Correcoes v6:
+    - Layout da aba Farm refeito: botao Auto Farm + seta na mesma linha, sub-menu abaixo (sem sobrepor)
+    - TODOS os toggles aparecem e funcionam de forma independente (clique + touch)
+    - Arrastre da GUI: title bar (mouse + touch) robusto
+    - Minimizar (- / +): esconde/restaura o conteudo e enche a janela
     - Tema roxo, abas Farm / Combat / Teleport / Visual / Misc
-    - Auto Farm master: liga Auto Quest + Auto Hack Arma; cada um desligavel pela seta
+    - Auto Farm master: liga Auto Quest + Auto Hack Arma; desligaveis individualmente pela seta
     - Selecao de arma: Soco | Espada | Arma | Fruta (apenas 4 categorias)
     - Fruta equipa e dispara ataque Z no NPC
     - Player se posiciona a distancia segura do NPC e bate sem clicar na tela
@@ -103,7 +104,7 @@ end
 local function TeleportTo(pos)
     local hrp = GetHRP(); if not hrp then return end
     if typeof(pos) == "Instance" then pos = pos.Position end
-    local dist = GetDistance(hrp, CFrame.new(pos))
+    local dist = (hrp.Position - pos).Magnitude
     local tween = TweenService:Create(hrp, TweenInfo.new(dist / Config.TeleportSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)})
     tween:Play()
     tween.Completed:Wait()
@@ -155,6 +156,7 @@ local function GetBestWeapon(category)
 end
 
 local function CategoryAvailable(category)
+    if category == "Soco" then return true end
     return #GetToolsByCategory(category) > 0
 end
 
@@ -182,7 +184,6 @@ local function GetEquippedTool()
 end
 
 -- ===================== ATAQUE (sem clicar na tela) =====================
--- ataca o alvo: posiciona o player, equipa a arma selecionada e dispara o golpe
 local function DoAttack(category, targetPos, tool)
     local hrp = GetHRP()
     if not hrp then return end
@@ -232,7 +233,7 @@ local function AttackTarget(target)
 
     local category = Config.AutoFarmWeapon or "Soco"
 
-    -- posicao de seguranca: na frente do NPC, a FarmDistance de distancia
+    -- posicao de seguranca: na frente do NPC, a FarmDistance de distancia (nunca acima do HitRange)
     local safeDist = math.min(Config.FarmDistance, Config.HitRange - 2)
     local dir = (thrp.Position - hrp.Position).Unit
     if dir.Magnitude == 0 then dir = Vector3.new(1, 0, 0) end
@@ -517,7 +518,7 @@ spawn(function()
     while true do
         if Config.AutoRaid then
             pcall(function()
-                if LocalPlayer.Data.Fragments.Value >= 10000 then
+                if LocalPlayer.Data and LocalPlayer.Data:FindFirstChild("Fragments") and LocalPlayer.Data.Fragments.Value >= 10000 then
                     ReplicatedStorage.Remotes.CommF_:InvokeServer("RaidsNpc", "Select", "Flame")
                 end
                 local enemies = Workspace:FindFirstChild("Enemies")
@@ -615,12 +616,13 @@ local function CreateGUI()
     local screenGui = Instance.new("ScreenGui")
     screenGui.Name = "Combo2X_BloxFruits"
     screenGui.ResetOnSpawn = false
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
     local main = Instance.new("Frame")
     main.Name = "Main"
-    main.Size = UDim2.new(0, 300, 0, 440)
-    main.Position = UDim2.new(0.5, -150, 0.5, -220)
+    main.Size = UDim2.new(0, 320, 0, 460)
+    main.Position = UDim2.new(0.5, -160, 0.5, -230)
     main.BackgroundColor3 = Color3.fromRGB(40, 20, 60)
     main.BorderSizePixel = 0
     main.Active = true
@@ -639,7 +641,6 @@ local function CreateGUI()
     titleBar.Parent = main
     local tbCorner = Instance.new("UICorner"); tbCorner.CornerRadius = UDim.new(0,10); tbCorner.Parent = titleBar
 
-    -- cortar canto inferior da title bar para nao sobrar borda do UICorner do main
     local tbFill = Instance.new("Frame")
     tbFill.Size = UDim2.new(1, 0, 0.5, 0)
     tbFill.Position = UDim2.new(0, 0, 0.5, 0)
@@ -807,6 +808,7 @@ local function CreateGUI()
     farmSub.BackgroundTransparency = 1
     farmSub.Visible = Config.FarmExpanded
     farmSub.ZIndex = 10
+    farmSub.LayoutOrder = 2
     farmSub.Parent = farmScroll
     local subLayout = Instance.new("UIListLayout")
     subLayout.Padding = UDim.new(0, 4)
@@ -818,12 +820,12 @@ local function CreateGUI()
     subWeaponBtn.Parent = farmSub
 
     local weaponLabel = Instance.new("TextLabel")
-    weaponLabel.Size = UDim2.new(1, -6, 0, 18)
+    weaponLabel.Size = UDim2.new(1, -6, 0, 16)
     weaponLabel.BackgroundTransparency = 1
     weaponLabel.Text = "Categoria de arma para matar NPCs:"
     weaponLabel.TextColor3 = Color3.fromRGB(200,180,240)
     weaponLabel.Font = Enum.Font.Gotham
-    weaponLabel.TextSize = 12
+    weaponLabel.TextSize = 11
     weaponLabel.TextXAlignment = Enum.TextXAlignment.Left
     weaponLabel.ZIndex = 11
     weaponLabel.Parent = farmSub
@@ -908,31 +910,17 @@ local function CreateGUI()
         distInput.Text = tostring(Config.FarmDistance)
     end)
 
-    -- seta do auto farm (abre/fecha sub-opcoes)
-    local farmArrow = Instance.new("TextButton")
-    farmArrow.Size = UDim2.new(0, 26, 0, 26)
-    farmArrow.Position = UDim2.new(1, -30, 0, 2)
-    farmArrow.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
-    farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
-    farmArrow.TextColor3 = Color3.fromRGB(255,255,255)
-    farmArrow.Font = Enum.Font.GothamBold
-    farmArrow.TextSize = 16
-    farmArrow.ZIndex = 12
-    farmArrow.Parent = farmScroll
-    local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0,6); faCorner.Parent = farmArrow
+    -- linha do header do Auto Farm: botao + seta (mesma linha, nao sobrepoem)
+    local farmHeader = Instance.new("Frame")
+    farmHeader.Name = "FarmHeader"
+    farmHeader.Size = UDim2.new(1, -6, 0, 34)
+    farmHeader.BackgroundTransparency = 1
+    farmHeader.ZIndex = 10
+    farmHeader.LayoutOrder = 1
+    farmHeader.Parent = farmScroll
 
-    local function toggleFarmSub()
-        Config.FarmExpanded = not Config.FarmExpanded
-        farmSub.Visible = Config.FarmExpanded
-        farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
-        if Config.FarmExpanded then RefreshCatButtons() end
-    end
-    farmArrow.MouseButton1Click:Connect(toggleFarmSub)
-    farmArrow.TouchTap:Connect(toggleFarmSub)
-
-    -- Auto Farm toggle (master) — criado manualmente para evitar duplo toggle
     local farmBtn = Instance.new("TextButton")
-    farmBtn.Size = UDim2.new(1, -36, 0, 32)
+    farmBtn.Size = UDim2.new(1, -34, 1, 0)
     farmBtn.Position = UDim2.new(0, 0, 0, 0)
     farmBtn.BackgroundColor3 = Config.AutoFarm and Color3.fromRGB(90, 160, 90) or Color3.fromRGB(120, 50, 70)
     farmBtn.Text = "Auto Farm: " .. (Config.AutoFarm and "ON" or "OFF")
@@ -940,14 +928,28 @@ local function CreateGUI()
     farmBtn.Font = Enum.Font.Gotham
     farmBtn.TextSize = 13
     farmBtn.ZIndex = 11
-    farmBtn.Parent = farmScroll
+    farmBtn.Parent = farmHeader
     local fCorner = Instance.new("UICorner"); fCorner.CornerRadius = UDim.new(0,6); fCorner.Parent = farmBtn
+
+    local farmArrow = Instance.new("TextButton")
+    farmArrow.Size = UDim2.new(0, 28, 1, 0)
+    farmArrow.Position = UDim2.new(1, -28, 0, 0)
+    farmArrow.BackgroundColor3 = Color3.fromRGB(90, 50, 130)
+    farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
+    farmArrow.TextColor3 = Color3.fromRGB(255,255,255)
+    farmArrow.Font = Enum.Font.GothamBold
+    farmArrow.TextSize = 16
+    farmArrow.ZIndex = 12
+    farmArrow.Parent = farmHeader
+    local faCorner = Instance.new("UICorner"); faCorner.CornerRadius = UDim.new(0,6); faCorner.Parent = farmArrow
 
     local function applyFarmBtn()
         SetToggleBtn(farmBtn, "AutoFarm", "Auto Farm")
         SetToggleBtn(subQuestBtn, "AutoQuest", "Auto Quest")
         SetToggleBtn(subWeaponBtn, "WeaponHack", "Auto Hack Arma")
         RefreshCatButtons()
+        farmArrow.Text = Config.FarmExpanded and "▼" or "▶"
+        farmSub.Visible = Config.FarmExpanded
     end
 
     local function setFarmState(value)
@@ -969,6 +971,13 @@ local function CreateGUI()
     farmBtn.TouchTap:Connect(function()
         setFarmState(not Config.AutoFarm)
     end)
+
+    local function toggleFarmSub()
+        Config.FarmExpanded = not Config.FarmExpanded
+        applyFarmBtn()
+    end
+    farmArrow.MouseButton1Click:Connect(toggleFarmSub)
+    farmArrow.TouchTap:Connect(toggleFarmSub)
 
     -- ---------- COMBAT TAB ----------
     AddToggle("Combat", "Auto Raid", "AutoRaid", false)
@@ -1002,13 +1011,13 @@ local function CreateGUI()
 
     -- Minimize logic
     local minimized = false
-    local fullSize = UDim2.new(0, 300, 0, 440)
+    local fullSize = UDim2.new(0, 320, 0, 460)
     local function setMinimized(value)
         minimized = value
         Config.Minimized = minimized
         if minimized then
             content.Visible = false
-            main.Size = UDim2.new(0, 300, 0, 36)
+            main.Size = UDim2.new(0, 320, 0, 36)
             minBtn.Text = "+"
         else
             content.Visible = true
@@ -1045,7 +1054,8 @@ local function CreateGUI()
     end)
 
     ShowTab("Farm")
+    applyFarmBtn()
 end
 
 CreateGUI()
-print("[Combo2X] Blox Fruits script v5 carregado.")
+print("[Combo2X] Blox Fruits script v6 carregado.")
