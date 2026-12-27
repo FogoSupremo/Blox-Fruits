@@ -1,13 +1,26 @@
 repeat task.wait() until game:IsLoaded()
 start_script_time = tick()
 repeat task.wait() until game:GetService("Players").LocalPlayer
-repeat task.wait()
-    pcall(function()
-        for i, v in pairs(getconnections(game.Players.LocalPlayer.PlayerGui["Main (minimal)"].ChooseTeam.Container[(getgenv().Team or "Pirates")].Frame.TextButton.Activated)) do
-            v.Function()
-        end
-    end)
-until game:GetService("Players").LocalPlayer.Team ~= nil
+do
+    local _teamDeadline = tick() + 15
+    repeat
+        pcall(function()
+            local pg = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
+            local main = pg and pg:FindFirstChild("Main (minimal)")
+            local choose = main and main:FindFirstChild("ChooseTeam")
+            local container = choose and choose:FindFirstChild("Container")
+            local teamName = getgenv().Team or "Pirates"
+            local teamFrame = container and container:FindFirstChild(teamName)
+            local btn = teamFrame and teamFrame:FindFirstChild("Frame") and teamFrame.Frame:FindFirstChild("TextButton")
+            if btn then
+                for _, v in pairs(getconnections(btn.Activated)) do
+                    v.Function()
+                end
+            end
+        end)
+        task.wait(0.5)
+    until game:GetService("Players").LocalPlayer.Team ~= nil or tick() > _teamDeadline
+end
 local plr = game:GetService("Players").LocalPlayer
 local WS, RunService, ReplicatedStorage, Lighting, Players = workspace, game:GetService("RunService"), game:GetService("ReplicatedStorage"), game:GetService("Lighting"), game:GetService("Players")
 local Calisucvat = {}
