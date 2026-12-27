@@ -1,6 +1,15 @@
-repeat task.wait() until game:IsLoaded()
+if type(task) ~= "table" then task = {} end
+if type(task.wait) ~= "function" then
+    if type(wait) == "function" then task.wait = wait
+    else task.wait = function(t) game:GetService("RunService").Heartbeat:Wait() end end
+end
+if type(task.spawn) ~= "function" then
+    if type(spawn) == "function" then task.spawn = spawn
+    else task.spawn = function(f) coroutine.wrap(f)() end end
+end
+repeat task.wait(0.1) until game and game.IsLoaded and game:IsLoaded()
 start_script_time = tick()
-repeat task.wait() until game:GetService("Players").LocalPlayer
+repeat task.wait(0.1) until game:GetService("Players").LocalPlayer
 do
     local _teamDeadline = tick() + 15
     repeat
