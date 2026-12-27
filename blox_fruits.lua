@@ -126,7 +126,7 @@ Hub = {}
 Hub.Title = "Combo2X" .. (getgenv().Premium and " [Premium]" or getgenv().Developer and " [Developer]" or " [Beta]")
 Hub.Game = "BloxFruits"
 
-local Fluent = loadstring(game:HttpGet("https://raw.githubusercontent.com/huyyeuemhihi/Fluent/refs/heads/main/Fluentvip.lua"))()
+local Fluent = loadstring(game:HttpGet("https://raw.githubusercontent.com/FogoSupremo/Blox-Fruits/refs/heads/main/Fluentvip.lua"))()
 
 local Window = Fluent:CreateWindow({
     Title = Hub.Title,
