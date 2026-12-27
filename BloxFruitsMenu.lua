@@ -24,7 +24,22 @@ while not LocalPlayer do
     LocalPlayer = Players.LocalPlayer
 end
 
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+-- Debug: confirma que o script iniciou
+print("[Blox Fruits Menu] script iniciado, LocalPlayer =", LocalPlayer.Name)
+
+-- Resolve o pai da UI de forma robusta: muitos executores exigem CoreGui
+-- (PlayerGui é destruído em reset de personagem; CoreGui persiste).
+local GuiParent = nil
+-- Tenta PlayerGui primeiro (mais compatível com executores), fallback CoreGui
+local okPg = pcall(function()
+    GuiParent = LocalPlayer:WaitForChild("PlayerGui", 10)
+end)
+if not okPg or not GuiParent then
+    pcall(function() GuiParent = game:GetService("CoreGui") end)
+end
+if not GuiParent then
+    GuiParent = LocalPlayer:WaitForChild("PlayerGui")
+end
 
 --// Configuração visual (tema roxo)
 local Theme = {
@@ -119,8 +134,11 @@ end
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "BloxFruitsMenu"
 ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 999
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = PlayerGui
+ScreenGui.Parent = GuiParent
+print("[Blox Fruits Menu] ScreenGui pai setado:", GuiParent:GetFullName())
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
@@ -130,6 +148,7 @@ Main.BackgroundColor3 = Theme.Background
 Main.BorderSizePixel = 0
 Main.ClipsDescendants = true
 Main.Active = true
+Main.Visible = true
 Main.Parent = ScreenGui
 
 local MainCorner = Instance.new("UICorner")
