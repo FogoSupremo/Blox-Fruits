@@ -26,8 +26,8 @@ local WS, RunService, ReplicatedStorage, Lighting, Players = workspace, game:Get
 local Calisucvat = {}
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local RenderStepped, Stepped = RunService.Stepped, RunService.RenderStepped
-local CommF_ = ReplicatedStorage.Remotes:WaitForChild("CommF_", 10)
-local Modules = ReplicatedStorage:WaitForChild("Modules", 10)
+local CommF_ = (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")) or ReplicatedStorage.Remotes:WaitForChild("CommF_", 10)
+local Modules = ReplicatedStorage:FindFirstChild("Modules") or ReplicatedStorage:WaitForChild("Modules", 10)
 local Net = Modules and Modules:WaitForChild("Net", 10)
 local Quests = Modules and Modules:FindFirstChild("Quests") and require(Modules.Quests) or nil
 local GuideModule = Modules and Modules:FindFirstChild("GuideModule") and require(Modules.GuideModule) or nil
@@ -42,8 +42,8 @@ local ShootRemote = (Modules and Modules:FindFirstChild("Net") and Modules.Net:F
 local CurrnetExecutor = identifyexecutor()
 local LeviathanHuntPos = Vector3.new(-99999999.21484375, 37.18704697489738464, 656.7513427734375).Unit
 local FastAttack = {}
-local FastAttack_enemies = workspace:WaitForChild("Enemies")
-local FastAttack_characters = workspace:WaitForChild("Characters")
+local FastAttack_enemies = workspace:FindFirstChild("Enemies") or workspace:WaitForChild("Enemies", 10)
+local FastAttack_characters = workspace:FindFirstChild("Characters") or workspace:WaitForChild("Characters", 10)
 local FastAttack_arms = { "RightLowerArm", "RightUpperArm", "LeftLowerArm", "LeftUpperArm", "RightHand", "LeftHand" }
 local FastAttack_sendHits
 local FastAttack_combatThread
