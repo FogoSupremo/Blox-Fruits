@@ -26,18 +26,19 @@ local WS, RunService, ReplicatedStorage, Lighting, Players = workspace, game:Get
 local Calisucvat = {}
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local RenderStepped, Stepped = RunService.Stepped, RunService.RenderStepped
-local CommF_ = ReplicatedStorage.Remotes:WaitForChild("CommF_")
-local Modules = ReplicatedStorage:WaitForChild("Modules")
-local Net = Modules:WaitForChild("Net")
-local Quests = require(ReplicatedStorage:WaitForChild("Quests"))
-local GuideModule = require(ReplicatedStorage:WaitForChild("GuideModule"))
-local Register_Attack, Register_Hit = Net:WaitForChild("RE/RegisterAttack"), Net:WaitForChild("RE/RegisterHit")
+local CommF_ = ReplicatedStorage.Remotes:WaitForChild("CommF_", 10)
+local Modules = ReplicatedStorage:WaitForChild("Modules", 10)
+local Net = Modules and Modules:WaitForChild("Net", 10)
+local Quests = Modules and Modules:FindFirstChild("Quests") and require(Modules.Quests) or nil
+local GuideModule = Modules and Modules:FindFirstChild("GuideModule") and require(Modules.GuideModule) or nil
+local Register_Attack = Net and Net:FindFirstChild("RE") and Net.RE:FindFirstChild("RegisterAttack")
+local Register_Hit = Net and Net:FindFirstChild("RE") and Net.RE:FindFirstChild("RegisterHit")
 local instance = {obj = {}}
 local object = instance.obj
 local HttpService = game:GetService("HttpService")
 local LoadedHub
-local Validator = game.ReplicatedStorage.Remotes:WaitForChild("Validator2")
-local ShootRemote = game.ReplicatedStorage.Modules.Net:WaitForChild("RE/ShootGunEvent")
+local Validator = (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Validator2"))
+local ShootRemote = (Modules and Modules:FindFirstChild("Net") and Modules.Net:FindFirstChild("RE") and Modules.Net.RE:FindFirstChild("ShootGunEvent"))
 local CurrnetExecutor = identifyexecutor()
 local LeviathanHuntPos = Vector3.new(-99999999.21484375, 37.18704697489738464, 656.7513427734375).Unit
 local FastAttack = {}
