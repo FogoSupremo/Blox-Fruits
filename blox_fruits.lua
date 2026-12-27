@@ -417,6 +417,41 @@ module.Getboss = function(Boss)
     end
 end
 
+module.GetBossFromQuest = function()
+    local Quest = module.GetQuestBoss()
+    if not Quest or not Quest["Name"] then return nil end
+    local Info = module.Bosses[Quest["Name"]]
+    if not Info or not Info.IsBoss or Info.NoQuest then return nil end
+    return Quest["Name"], Info
+end
+
+module.TryKillQuestBoss = function()
+    if not Settings["Farm Boss"] then return false end
+    if plr.Data.Level.Value < Settings["Farm Boss Level"] then return false end
+    if module.Stack("Start Farm") then return false end
+    local Boss, Info = module.GetBossFromQuest()
+    if not Boss then return false end
+    local v = module.VerifyEnemies(Boss, true)
+    if not v then
+        if Info and Info.Quest and not plr.PlayerGui.Main.Quest.Visible then
+            local p = Info.Quest[2]
+            if p and module.GetDistance(p) > 10 then
+                module.Tweento(p)
+            else
+                module.FireRemotes("StartQuest", Info.Quest[1], 3)
+            end
+        end
+        task.wait(Settings["Farm Boss Wait Time"] or 2)
+        return false
+    end
+    if not module.IsAlive(v) then return false end
+    repeat task.wait()
+        module.EnableBuso()
+        module.EquipWeapon()
+        module.BringEnemies(v, true)
+        module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
+    until not module.IsAlive(v) or not Settings["Farm Boss"]
+
 NPCs = {}
 for _,v in next, ReplicatedStorage.NPCs:GetChildren() do
     table.insert(NPCs, v)
@@ -746,6 +781,76 @@ local FarmMode = FarmTab:AddDropdown("Farm Mode", {
         module.Save()
     end
 })
+local FarmQuestMobs = function(MobName)
+    if MobName == "Cyborg" then return {"Cyborg"} end
+    if MobName == "Tide Keeper" then return {"Water Fighter"} end
+    if MobName == "The Gorilla King" then return {"Soldier", "Shadowbreeze"} end
+    if MobName == "Chef" then return {"Blacksmith", "Buggy Brute"} end
+    if MobName == "Yeti" then return {"Snowman", "Arctic Warrior"} end
+    if MobName == "Vice Admiral" then return {"Brute", "Marine Captain"} end
+    if MobName == "Swan" then return {"Impel Officer", "Snowman"} end
+    if MobName == "Chief Warden" then return {"Impel Officer", "Snowman"} end
+    if MobName == "Warden" then return {"Impel Officer", "Snowman"} end
+    if MobName == "Magma Admiral" then return {"Magma Ninja", "Lava Pirate"} end
+    if MobName == "Fishman Lord" then return {"Fishman Raider", "Fishman Captain"} end
+    if MobName == "Wysper" then return {"Jett", "Bandit"} end
+    if MobName == "Thunder God" then return {"Jet", "Jett"} end
+    if MobName == "Diamond" then return {"Soldier", "Shadowbreeze"} end
+    if MobName == "Jeremy" then return {"Sun-kissed Warrior", "Sun-kissed Fighter"} end
+    if MobName == "Orbitus" then return {"Marine Lieutenant", "Marine Guard"} end
+    if MobName == "Smoke Admiral" then return {"Ice Warrior", "Ice Sentinel"} end
+    if MobName == "Awakened Ice Admiral" then return {"Ice Warrior", "Ice Sentinel"} end
+    if MobName == "Stone" then return {"Mythological Pirate", "Mythological Marine"} end
+    if MobName == "Hydra Leader" then return {"Demonic Dragon", "Mythological Marine"} end
+    if MobName == "Kilo Admiral" then return {"Marine Lieutenant", "Marine Guard"} end
+    if MobName == "Captain Elephant" then return {"Mythological Pirate", "Mythological Marine"} end
+    if MobName == "Beautiful Pirate" then return {"Mythological Pirate", "Mythological Marine"} end
+    if MobName == "Cake Queen" then return {"Ice Cream Wrangler", "Ice Cream Guard"} end
+    return {"Mob"}
+end
+
+local function FarmQuest()
+    if not Settings["Farm Boss"] then return false end
+    if plr.Data.Level.Value < Settings["Farm Boss Level"] then return false end
+    if module.Stack("Start Farm") then return false end
+    local QuestInfo = module.GetQuestBoss()
+    if not QuestInfo or not QuestInfo["Name"] then return false end
+    local Info = module.Bosses[QuestInfo["Name"]]
+    if not Info or not Info.IsBoss then return false end
+    local Mobs = FarmQuestMobs(QuestInfo["Name"])
+    local v = module.VerifyEnemies(Mobs, true)
+    if v then
+        if module.IsAlive(v) then
+            repeat task.wait()
+                module.EnableBuso()
+                module.EquipWeapon()
+                module.BringEnemies(v, true)
+                module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
+            until module.Stack("Start Farm") or not module.IsAlive(v) or not Settings["Farm Boss"] or plr.Data.Level.Value < Settings["Farm Boss Level"]
+        end
+        return true
+    end
+    if not plr.PlayerGui.Main.Quest.Visible then
+        if Info.Quest and module.GetDistance(Info.Quest[2]) > 10 then
+            module.Tweento(Info.Quest[2])
+            repeat task.wait() until not Settings["Start Farm"] or plr.PlayerGui.Main.Quest.Visible or module.GetDistance(Info.Quest[2]) <= 10
+            if not plr.PlayerGui.Main.Quest.Visible and module.GetDistance(Info.Quest[2]) <= 10 then
+                module.FireRemotes("StartQuest", Info.Quest[1], 3)
+            end
+        else
+            module.FireRemotes("StartQuest", Info.Quest[1], 3)
+        end
+        task.wait(1)
+        return true
+    end
+    local QuestPoint = module.GetQuestPoint()
+    if QuestPoint and module.GetDistance(QuestPoint) > 10 then
+        module.Tweento(QuestPoint)
+        repeat task.wait() until not Settings["Start Farm"] or module.GetDistance(QuestPoint) <= 10
+    end
+    return true
+end
+
 local StartFarm = FarmTab:AddToggle("Start Farm", {
     Title = "Start Farm",
     Default = Settings["Start Farm"] or false,
@@ -924,6 +1029,28 @@ local RefreshBoss = FarmTab:AddButton({
         SelectBoss:SetValues(bossesList)
     end
 })
+local FarmBossLevel = FarmTab:AddSlider("Farm Boss Level", {
+    Title = "Farm Boss Level",
+    Description = "Level required to farm the quest boss",
+    Min = 0,
+    Max = 2500,
+    Rounding = 0,
+    Default = Settings["Farm Boss Level"] or 200,
+    Callback = function(v)
+        Settings["Farm Boss Level"] = v
+        module.Save()
+    end
+})
+local FarmBossMode = FarmTab:AddDropdown("Farm Boss Mode", {
+    Title = "Farm Boss Mode",
+    Description = "Level: farm the quest boss of the current quest when your level is enough. Quest: run the quest first, then farm it",
+    Values = {"Level", "Quest"},
+    Default = Settings["Farm Boss Mode"] or "Level",
+    Callback = function(v)
+        Settings["Farm Boss Mode"] = v
+        module.Save()
+    end
+})
 local TakeQuests = FarmTab:AddToggle("Take Quests", {
     Title = "Take Quests",
     Description = "Auto take quest after kill boss",
@@ -948,6 +1075,27 @@ local AutoAllBoss = FarmTab:AddToggle("Auto All Boss", {
     Default = Settings["Auto All Boss"] or false,
     Callback = function(v)
         Settings["Auto All Boss"] = v
+        module.Save()
+    end
+})
+local FarmBoss = FarmTab:AddToggle("Farm Boss", {
+    Title = "Farm Boss",
+    Description = "Kill the quest boss of your island when your level is enough",
+    Default = Settings["Farm Boss"] or false,
+    Callback = function(v)
+        Settings["Farm Boss"] = v
+        module.Save()
+    end
+})
+local FarmBossTimer = FarmTab:AddSlider("Farm Boss Wait Time(s)", {
+    Title = "Farm Boss Wait Time(s)",
+    Description = "Wait before retrying the boss when it is not there yet",
+    Min = 1,
+    Max = 60,
+    Rounding = 0,
+    Default = Settings["Farm Boss Wait Time"] or 2,
+    Callback = function(v)
+        Settings["Farm Boss Wait Time"] = v
         module.Save()
     end
 })
@@ -2094,7 +2242,15 @@ module.GetQuestBoss = function()
             end
         end
     end
-    return cc
+    if cc["Name"] and module.Bosses[cc["Name"]] and module.Bosses[cc["Name"]].IsBoss then
+        return cc
+    end
+    if plr.Data.Level.Value >= 700 and module.CheckSea(1) then
+        return {Name = "Cyborg", NameQuest = "FountainQuest2", ID = 3}
+    elseif plr.Data.Level.Value >= 1500 and module.CheckSea(2) then
+        return {Name = "Tide Keeper", NameQuest = "ForgottenQuest", ID = 3}
+    end
+    return {}
 end
 
 module.GetQuestPoint = function()
@@ -3664,8 +3820,16 @@ module.AllFuncs = {
     end, true},
     ["Start Farm"] = {function()
         if module.Stack("Start Farm") then return
-        else
-            if Settings["Farm Mode"] == "Level" then
+        end
+        if Settings["Farm Boss"] and plr.Data.Level.Value >= Settings["Farm Boss Level"] and module.TryKillQuestBoss() then return end
+        if Settings["Farm Boss Mode"] == "Quest" and FarmQuest() then return end
+        if Settings["Farm Mode"] == "Level" and plr.Data.Level.Value < 50 and module.CheckSea(1) then
+            module.Tweento(CFrame.new(-7681.5751953125, 5567.17041015625, -498.3719482421875))
+            repeat task.wait()
+            until not Settings["Start Farm"] or plr.PlayerGui.Main.Quest.Visible or plr.Data.Level.Value >= 50
+            return
+        end
+        if Settings["Farm Mode"] == "Level" then
                 if plr.Data.Level.Value >= 50 and plr.Data.Level.Value < 150 then
                     local Mobs = "Shanda"
                     local v = module.VerifyEnemies(Mobs)
