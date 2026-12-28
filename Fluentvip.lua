@@ -1,14 +1,15 @@
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
-local LocalPlayer = game:GetService("Players").LocalPlayer
+local Players = game:GetService("Players")
+local LocalPlayer = Players and Players.LocalPlayer
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local TextService = game:GetService("TextService")
 local Camera = game:GetService("Workspace").CurrentCamera
-local Mouse = LocalPlayer:GetMouse()
+local Mouse = (LocalPlayer and type(LocalPlayer.GetMouse) == "function") and LocalPlayer:GetMouse() or nil
 local httpService = game:GetService("HttpService")
 
-local RenderStepped = RunService.RenderStepped
+local RenderStepped = RunService and RunService.RenderStepped
 
 local ProtectGui = protectgui or (syn and syn.protect_gui) or function() end
 
