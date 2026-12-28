@@ -1,4 +1,3 @@
--- Combo2X blox_fruits
 local _task = (type(task) == "table") and task or {}
 if type(_task.wait) ~= "function" then
     if type(wait) == "function" then _task.wait = wait
@@ -35,7 +34,7 @@ do
             local main = pg and pg:FindFirstChild("Main (minimal)")
             local choose = main and main:FindFirstChild("ChooseTeam")
             local container = choose and choose:FindFirstChild("Container")
-            local teamName = (_getgenv() and _getgenv().Team) or "Pirates"
+            local teamName = (type(getgenv) == "function" and getgenv() and getgenv().Team) or "Pirates"
             local teamFrame = container and container:FindFirstChild(teamName)
             local btn = teamFrame and teamFrame:FindFirstChild("Frame") and teamFrame.Frame:FindFirstChild("TextButton")
             if btn then
@@ -49,72 +48,41 @@ do
 end
 
 local plr = game:GetService("Players").LocalPlayer
-local WS = workspace
-local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Lighting = game:GetService("Lighting")
-local Players = game:GetService("Players")
+local WS, RunService, ReplicatedStorage, Lighting, Players = workspace, game:GetService("RunService"), game:GetService("ReplicatedStorage"), game:GetService("Lighting"), game:GetService("Players")
 local Calisucvat = {}
 local VirtualInputManager = game:GetService("VirtualInputManager")
-local RenderStepped = RunService.Stepped
-local Stepped = RunService.RenderStepped
-local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
-local CommF_ = (Remotes and Remotes:FindFirstChild("CommF_")) or (Remotes and Remotes:WaitForChild("CommF_", 10))
-local Modules = ReplicatedStorage:FindFirstChild("Modules") or ReplicatedStorage:WaitForChild("Modules", 10)
-local Net = Modules and Modules:WaitForChild("Net", 10)
+local RenderStepped, Stepped = RunService.Stepped, RunService.RenderStepped
+local CommF_ = nil
+pcall(function() CommF_ = ReplicatedStorage.Remotes:FindFirstChild("CommF_") or ReplicatedStorage.Remotes:WaitForChild("CommF_", 5) end)
+local Modules = ReplicatedStorage:WaitForChild("Modules")
+local Net = Modules:WaitForChild("Net")
 local Quests = nil
+pcall(function() Quests = require(ReplicatedStorage:WaitForChild("Quests")) end)
 local GuideModule = nil
-if Modules then
-    local q = Modules:FindFirstChild("Quests")
-    if q then
-        local ok_q, res_q = pcall(function() return require(q) end)
-        if ok_q then Quests = res_q end
-    end
-    local g = Modules:FindFirstChild("GuideModule")
-    if g then
-        local ok_g, res_g = pcall(function() return require(g) end)
-        if ok_g then GuideModule = res_g end
-    end
-end
-local Register_Attack = Net and Net:FindFirstChild("RE") and Net.RE:FindFirstChild("RegisterAttack")
-local Register_Hit = Net and Net:FindFirstChild("RE") and Net.RE:FindFirstChild("RegisterHit")
+pcall(function() GuideModule = require(ReplicatedStorage:WaitForChild("GuideModule")) end)
+local Register_Attack, Register_Hit = nil, nil
+pcall(function()
+    Register_Attack = Net:WaitForChild("RE/RegisterAttack", 5)
+    Register_Hit = Net:WaitForChild("RE/RegisterHit", 5)
+end)
 local instance = {obj = {}}
 local object = instance.obj
 local HttpService = game:GetService("HttpService")
 local LoadedHub
 local Validator = nil
-if Remotes then
-    Validator = Remotes:FindFirstChild("Validator2")
-end
+pcall(function() Validator = game.ReplicatedStorage.Remotes:WaitForChild("Validator2", 5) end)
 local ShootRemote = nil
-if Modules then
-    local net_mod = Modules:FindFirstChild("Net")
-    if net_mod then
-        local re = net_mod:FindFirstChild("RE")
-        if re then
-            ShootRemote = re:FindFirstChild("ShootGunEvent")
-        end
-    end
-end
-local CurrnetExecutor = (type(identifyexecutor) == "function") and identifyexecutor() or "desconhecido"
+pcall(function() ShootRemote = game.ReplicatedStorage.Modules.Net:WaitForChild("RE/ShootGunEvent", 5) end)
+local CurrnetExecutor = (type(identifyexecutor) == "function") and identifyexecutor() or "unknown"
 local LeviathanHuntPos = Vector3.new(-99999999.21484375, 37.18704697489738464, 656.7513427734375).Unit
 local FastAttack = {}
-local FastAttack_enemies = workspace:FindFirstChild("Enemies") or workspace:WaitForChild("Enemies", 10)
-local FastAttack_characters = workspace:FindFirstChild("Characters") or workspace:WaitForChild("Characters", 10)
+local FastAttack_enemies = workspace:FindFirstChild("Enemies") or workspace:WaitForChild("Enemies", 5)
+local FastAttack_characters = workspace:FindFirstChild("Characters") or workspace:WaitForChild("Characters", 5)
 local FastAttack_arms = { "RightLowerArm", "RightUpperArm", "LeftLowerArm", "LeftUpperArm", "RightHand", "LeftHand" }
 local FastAttack_sendHits
 local FastAttack_combatThread
 pcall(function()
-    local mods = ReplicatedStorage:WaitForChild("Modules", 10)
-    if mods then
-        local flags = mods:WaitForChild("Flags", 10)
-        if flags then
-            local ok_f, res_f = pcall(function() return require(flags) end)
-            if ok_f and res_f then
-                FastAttack_combatThread = res_f.COMBAT_REMOTE_THREAD or false
-            end
-        end
-    end
+    FastAttack_combatThread = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Flags")).COMBAT_REMOTE_THREAD or false
 end)
 local function FastAttack_GetSendHits()
     if not getsenv then return nil end
@@ -176,59 +144,56 @@ function FastAttack:SuperFastAttack()
             lcr:FireServer((primaryPart.Position - root.Position).Unit, 1)
         end)
     end
-    if Register_Attack then
-        Register_Attack:FireServer(0)
-    end
+    Register_Attack:FireServer(0)
     if FastAttack_combatThread then
         FastAttack_EnsureSendHits()
         if FastAttack_sendHits then
             FastAttack_sendHits(primaryPart, hitData)
-        elseif Register_Hit then
+        else
             Register_Hit:FireServer(primaryPart, hitData)
         end
-    elseif Register_Hit then
+    else
         Register_Hit:FireServer(primaryPart, hitData)
     end
 end
-
-local function safe_call(name, fn)
-    if type(fn) ~= "function" then
-        warn("Combo2X: " .. name .. " is nil")
-        return function(...) return nil end
-    end
-    return fn
-end
-
-local _getgenv = safe_call("getgenv", getgenv)
-local _identifyexecutor = safe_call("identifyexecutor", identifyexecutor)
-local _loadstring = safe_call("loadstring", loadstring)
-local _httpget = safe_call("game:HttpGet", game and game.HttpGet)
-
 Hub = {}
-Hub.Title = "Combo2X" .. ((_getgenv() and (_getgenv().Premium or _getgenv().Developer)) and " [Premium]" or " [Beta]")
+Hub.Title = "Dwac Hub" .. (getgenv().Premium and " [Premium]" or getgenv().Developer and " [Developer]" or " [Beta]")
 Hub.Game = "BloxFruits"
 
-local Fluent = nil
-local ok_fluent, err_fluent = pcall(function()
-    if _loadstring and _httpget then
-        local src = _httpget(game, "https://raw.githubusercontent.com/FogoSupremo/Blox-Fruits/refs/heads/main/Fluentvip.lua")
-        if type(src) == "string" and #src > 0 then
-            local fn = _loadstring(src)
-            if type(fn) == "function" then
-                return fn()
-            end
-        end
+local _loadstring = (type(loadstring) == "function") and loadstring or load
+local _httpget = function(o, u) return game:HttpGet(u) end
+local _fluentSrc = nil
+local ok_rf, res_rf = pcall(readfile, "Fluentvip.lua")
+if ok_rf and type(res_rf) == "string" and #res_rf > 100 then
+    _fluentSrc = res_rf
+else
+    local ok_hg, res_hg = pcall(_httpget, game, "https://raw.githubusercontent.com/FogoSupremo/Fluent/refs/heads/main/Fluentvip.lua")
+    if ok_hg and type(res_hg) == "string" and #res_hg > 100 then
+        _fluentSrc = res_hg
     end
-    error(err_fluent or "fluent load failed")
-end)
-if not ok_fluent then
-    warn("Combo2X: Fluent nao carregou: " .. tostring(err_fluent))
 end
 
+local Fluent = nil
 local Window = nil
 local Options = {}
+if _fluentSrc then
+    local ok_l, res_l = pcall(_loadstring, _fluentSrc)
+    if ok_l and type(res_l) == "function" then
+        local ok_c, res_c = pcall(res_l)
+        if ok_c and type(res_c) == "table" then
+            Fluent = res_c
+        end
+    end
+end
+
+Notify = function(title, content, duration)
+    if Fluent and type(Fluent.Notify) == "function" then
+        pcall(function() Fluent:Notify({ Title = title or "Info", Content = content or "", Duration = duration or 3 }) end)
+    end
+end
+
 if Fluent and type(Fluent.CreateWindow) == "function" then
-    local ok_win, res_win = pcall(function()
+    local ok_w, res_w = pcall(function()
         return Fluent:CreateWindow({
             Title = Hub.Title,
             SubTitle = "by @it_kuridev and @dzvaiooo",
@@ -239,75 +204,36 @@ if Fluent and type(Fluent.CreateWindow) == "function" then
             MinimizeKey = Enum.KeyCode.LeftControl
         })
     end)
-    if ok_win and res_win then
-        Window = res_win
-        Options = Fluent.Options or {}
-    else
-        warn("Combo2X: CreateWindow falhou: " .. tostring(res_win))
+    if ok_w then Window = res_w end
+    if Window and type(Window) == "table" and type(Window.CreateTab) == "function" then
+        Options = (Fluent.Options ~= nil) and Fluent.Options or Options
     end
-end
-
-if not Window then
-    local sg = Instance.new("ScreenGui")
-    sg.Name = "Combo2XFallback"
-    sg.ResetOnSpawn = false
-    local ok_sg, err_sg = pcall(function()
-        local lp = game:GetService("Players").LocalPlayer
-        if lp then sg.Parent = lp:WaitForChild("PlayerGui") end
-    end)
-    if not ok_sg then warn("Combo2X: fallback gui falhou: " .. tostring(err_sg)) end
-    local btn = Instance.new("TextButton")
-    btn.Name = "Combo2XMenu"
-    btn.Text = "Combo2X - Fluent indisponivel"
-    btn.Size = UDim2.fromOffset(300, 50)
-    btn.Position = UDim2.fromOffset(20, 20)
-    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Parent = sg
-    Window = {
-        CreateTab = function()
-            return {
-                AddButton = function() end,
-                AddToggle = function() end,
-                AddSlider = function() end,
-                AddDropdown = function() end,
-                AddSection = function() end,
-                AddParagraph = function() end,
-                AddInput = function() end,
-            }
-        end,
-        Notify = function() end,
-        AddTab = function() return Window end,
-    }
-    Options = {}
-end
-
-Notify = function(arg1, arg2, arg3)
-    local title, content, duration
-    if type(arg1) == "table" then
-        title, content, duration = arg1.Title, arg1.Content, arg1.Duration
-    else
-        title, content, duration = arg1, arg2, arg3
-    end
-    if Window and type(Window.Notify) == "function" then
-        pcall(function() Window:Notify({ Title = title or "Combo2X", Content = content or "...", Duration = duration or 5 }) end)
-    end
-end
-
-local _executor = _identifyexecutor() or ""
-if _executor == "Wave" or _executor == "AWP" or _executor == "Posstasium" then
-    Notify("Combo2X", "Your currnently executor support all function, some function will work good", 3)
 else
-    Notify("Combo2X", "Your currnently executor not support all function, some function will not work", 3)
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "Combo2X_Fallback"
+    sg.Parent = game:GetService("CoreGui")
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromOffset(220, 40)
+    btn.Position = UDim2.fromScale(0.5, 0.5)
+    btn.Text = "Combo2X - Fluent indisponivel"
+    btn.Parent = sg
 end
 
-plr.Idled:Connect(function()
+if CurrnetExecutor == "Wave" or CurrnetExecutor == "AWP" or CurrnetExecutor == "Posstasium" then
+    Notify("Dwac Hub","Your currnently executor support all function, some function will work good", 3)
+else
+    Notify("Dwac Hub","Your currnently executor not support all function, some function will not work", 3)
+end
+
+if plr then
     pcall(function()
-        game:GetService("VirtualUser"):Button1Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
-        _task.wait(1)
-        game:GetService("VirtualUser"):Button1Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+        plr.Idled:Connect(function()
+            game:GetService("VirtualUser"):Button1Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+            task.wait(1)
+            game:GetService("VirtualUser"):Button1Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+        end)
     end)
-end)
+end
 
 local RandomText = {
     [1] = "Welcome to my script",
@@ -580,41 +506,6 @@ module.Getboss = function(Boss)
     end
 end
 
-module.GetBossFromQuest = function()
-    local Quest = module.GetQuestBoss()
-    if not Quest or not Quest["Name"] then return nil end
-    local Info = module.Bosses[Quest["Name"]]
-    if not Info or not Info.IsBoss or Info.NoQuest then return nil end
-    return Quest["Name"], Info
-end
-
-module.TryKillQuestBoss = function()
-    if not Settings["Farm Boss"] then return false end
-    if plr.Data.Level.Value < Settings["Farm Boss Level"] then return false end
-    if module.Stack("Start Farm") then return false end
-    local Boss, Info = module.GetBossFromQuest()
-    if not Boss then return false end
-    local v = module.VerifyEnemies(Boss, true)
-    if not v then
-        if Info and Info.Quest and not plr.PlayerGui.Main.Quest.Visible then
-            local p = Info.Quest[2]
-            if p and module.GetDistance(p) > 10 then
-                module.Tweento(p)
-            else
-                module.FireRemotes("StartQuest", Info.Quest[1], 3)
-            end
-        end
-        task.wait(Settings["Farm Boss Wait Time"] or 2)
-        return false
-    end
-    if not module.IsAlive(v) then return false end
-    repeat task.wait()
-        module.EnableBuso()
-        module.EquipWeapon()
-        module.BringEnemies(v, true)
-        module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-    until not module.IsAlive(v) or not Settings["Farm Boss"]
-
 NPCs = {}
 for _,v in next, ReplicatedStorage.NPCs:GetChildren() do
     table.insert(NPCs, v)
@@ -634,21 +525,21 @@ module.new = function(name, config)
 end
 
 module.Save = function()
-    if not isfolder("Combo2X") then
-        makefolder("Combo2X")
+    if not isfolder("Dwac Hub") then
+        makefolder("Dwac Hub")
     end
-    if not isfolder("Combo2X/Settings") then
-        makefolder("Combo2X/Settings")
+    if not isfolder("Dwac Hub/Settings") then
+        makefolder("Dwac Hub/Settings")
     end
-    writefile("Combo2X/Settings/" .. Hub.Game .. "-" .. plr.Name .. ".json", HttpService:JSONEncode(Settings))
+    writefile("Dwac Hub/Settings/" .. Hub.Game .. "-" .. plr.Name .. ".json", HttpService:JSONEncode(Settings))
 end
 
 module.Read = function()
     p1, p2 = pcall(function()
-        if not isfolder("Combo2X") then
+        if not isfolder("Dwac Hub") then
             module.Save()
         end
-        return HttpService:JSONDecode(readfile("Combo2X/Settings/" .. Hub.Game .. "-" .. plr.Name .. ".json"))
+        return HttpService:JSONDecode(readfile("Dwac Hub/Settings/" .. Hub.Game .. "-" .. plr.Name .. ".json"))
     end)
     if p1 then
         return p2
@@ -775,7 +666,7 @@ StatusTab:AddButton({
     Title = "Copy Job Id",
     Callback = function()
         setclipboard(game.JobId)
-        Notify({ Title = "Servers Status", Content = "Copy Success!", Duration = 4 })
+        Fluent:Notify({ Title = "Servers Status", Content = "Copy Success!", Duration = 4 })
     end
 })
 StatusTab:AddButton({
@@ -944,76 +835,6 @@ local FarmMode = FarmTab:AddDropdown("Farm Mode", {
         module.Save()
     end
 })
-local FarmQuestMobs = function(MobName)
-    if MobName == "Cyborg" then return {"Cyborg"} end
-    if MobName == "Tide Keeper" then return {"Water Fighter"} end
-    if MobName == "The Gorilla King" then return {"Soldier", "Shadowbreeze"} end
-    if MobName == "Chef" then return {"Blacksmith", "Buggy Brute"} end
-    if MobName == "Yeti" then return {"Snowman", "Arctic Warrior"} end
-    if MobName == "Vice Admiral" then return {"Brute", "Marine Captain"} end
-    if MobName == "Swan" then return {"Impel Officer", "Snowman"} end
-    if MobName == "Chief Warden" then return {"Impel Officer", "Snowman"} end
-    if MobName == "Warden" then return {"Impel Officer", "Snowman"} end
-    if MobName == "Magma Admiral" then return {"Magma Ninja", "Lava Pirate"} end
-    if MobName == "Fishman Lord" then return {"Fishman Raider", "Fishman Captain"} end
-    if MobName == "Wysper" then return {"Jett", "Bandit"} end
-    if MobName == "Thunder God" then return {"Jet", "Jett"} end
-    if MobName == "Diamond" then return {"Soldier", "Shadowbreeze"} end
-    if MobName == "Jeremy" then return {"Sun-kissed Warrior", "Sun-kissed Fighter"} end
-    if MobName == "Orbitus" then return {"Marine Lieutenant", "Marine Guard"} end
-    if MobName == "Smoke Admiral" then return {"Ice Warrior", "Ice Sentinel"} end
-    if MobName == "Awakened Ice Admiral" then return {"Ice Warrior", "Ice Sentinel"} end
-    if MobName == "Stone" then return {"Mythological Pirate", "Mythological Marine"} end
-    if MobName == "Hydra Leader" then return {"Demonic Dragon", "Mythological Marine"} end
-    if MobName == "Kilo Admiral" then return {"Marine Lieutenant", "Marine Guard"} end
-    if MobName == "Captain Elephant" then return {"Mythological Pirate", "Mythological Marine"} end
-    if MobName == "Beautiful Pirate" then return {"Mythological Pirate", "Mythological Marine"} end
-    if MobName == "Cake Queen" then return {"Ice Cream Wrangler", "Ice Cream Guard"} end
-    return {"Mob"}
-end
-
-local function FarmQuest()
-    if not Settings["Farm Boss"] then return false end
-    if plr.Data.Level.Value < Settings["Farm Boss Level"] then return false end
-    if module.Stack("Start Farm") then return false end
-    local QuestInfo = module.GetQuestBoss()
-    if not QuestInfo or not QuestInfo["Name"] then return false end
-    local Info = module.Bosses[QuestInfo["Name"]]
-    if not Info or not Info.IsBoss then return false end
-    local Mobs = FarmQuestMobs(QuestInfo["Name"])
-    local v = module.VerifyEnemies(Mobs, true)
-    if v then
-        if module.IsAlive(v) then
-            repeat task.wait()
-                module.EnableBuso()
-                module.EquipWeapon()
-                module.BringEnemies(v, true)
-                module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-            until module.Stack("Start Farm") or not module.IsAlive(v) or not Settings["Farm Boss"] or plr.Data.Level.Value < Settings["Farm Boss Level"]
-        end
-        return true
-    end
-    if not plr.PlayerGui.Main.Quest.Visible then
-        if Info.Quest and module.GetDistance(Info.Quest[2]) > 10 then
-            module.Tweento(Info.Quest[2])
-            repeat task.wait() until not Settings["Start Farm"] or plr.PlayerGui.Main.Quest.Visible or module.GetDistance(Info.Quest[2]) <= 10
-            if not plr.PlayerGui.Main.Quest.Visible and module.GetDistance(Info.Quest[2]) <= 10 then
-                module.FireRemotes("StartQuest", Info.Quest[1], 3)
-            end
-        else
-            module.FireRemotes("StartQuest", Info.Quest[1], 3)
-        end
-        task.wait(1)
-        return true
-    end
-    local QuestPoint = module.GetQuestPoint()
-    if QuestPoint and module.GetDistance(QuestPoint) > 10 then
-        module.Tweento(QuestPoint)
-        repeat task.wait() until not Settings["Start Farm"] or module.GetDistance(QuestPoint) <= 10
-    end
-    return true
-end
-
 local StartFarm = FarmTab:AddToggle("Start Farm", {
     Title = "Start Farm",
     Default = Settings["Start Farm"] or false,
@@ -1075,7 +896,7 @@ local SelectMasteryType = FarmTab:AddDropdown("Select Mastery Type", {
     Callback = function(v)
         Settings["Select Mastery Type"] = v
         if v == "Gun Mastery" then
-            Notify("Combo2X","ENG : You want click when mobs low\nVN : Ban can tu click khi mob yeu mau",7)
+            Notify("Dwac Hub","ENG : You want click when mobs low\nVN : Ban can tu click khi mob yeu mau",7)
         end
         module.Save()
     end
@@ -1192,28 +1013,6 @@ local RefreshBoss = FarmTab:AddButton({
         SelectBoss:SetValues(bossesList)
     end
 })
-local FarmBossLevel = FarmTab:AddSlider("Farm Boss Level", {
-    Title = "Farm Boss Level",
-    Description = "Level required to farm the quest boss",
-    Min = 0,
-    Max = 2500,
-    Rounding = 0,
-    Default = Settings["Farm Boss Level"] or 200,
-    Callback = function(v)
-        Settings["Farm Boss Level"] = v
-        module.Save()
-    end
-})
-local FarmBossMode = FarmTab:AddDropdown("Farm Boss Mode", {
-    Title = "Farm Boss Mode",
-    Description = "Level: farm the quest boss of the current quest when your level is enough. Quest: run the quest first, then farm it",
-    Values = {"Level", "Quest"},
-    Default = Settings["Farm Boss Mode"] or "Level",
-    Callback = function(v)
-        Settings["Farm Boss Mode"] = v
-        module.Save()
-    end
-})
 local TakeQuests = FarmTab:AddToggle("Take Quests", {
     Title = "Take Quests",
     Description = "Auto take quest after kill boss",
@@ -1238,27 +1037,6 @@ local AutoAllBoss = FarmTab:AddToggle("Auto All Boss", {
     Default = Settings["Auto All Boss"] or false,
     Callback = function(v)
         Settings["Auto All Boss"] = v
-        module.Save()
-    end
-})
-local FarmBoss = FarmTab:AddToggle("Farm Boss", {
-    Title = "Farm Boss",
-    Description = "Kill the quest boss of your island when your level is enough",
-    Default = Settings["Farm Boss"] or false,
-    Callback = function(v)
-        Settings["Farm Boss"] = v
-        module.Save()
-    end
-})
-local FarmBossTimer = FarmTab:AddSlider("Farm Boss Wait Time(s)", {
-    Title = "Farm Boss Wait Time(s)",
-    Description = "Wait before retrying the boss when it is not there yet",
-    Min = 1,
-    Max = 60,
-    Rounding = 0,
-    Default = Settings["Farm Boss Wait Time"] or 2,
-    Callback = function(v)
-        Settings["Farm Boss Wait Time"] = v
         module.Save()
     end
 })
@@ -1872,7 +1650,7 @@ local AutoPiratesShip = SeaTab:AddToggle("Auto Pirates Ship", {
     Callback = function(v)
         Settings["Auto Pirates Ship"] = v
         if v then
-            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -1883,7 +1661,7 @@ local AutoGhostShip = SeaTab:AddToggle("Auto Ghost Ship", {
     Callback = function(v)
         Settings["Auto Ghost Ship"] = v
         if v then
-            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -1894,7 +1672,7 @@ local AutoSeaBeast = SeaTab:AddToggle("Auto Sea Beast", {
     Callback = function(v)
         Settings["Auto Sea Beast"] = v
         if v then
-            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -1938,7 +1716,7 @@ local AutoLeviathan = SeaTab:AddToggle("Auto Leviathan", {
     Callback = function(v)
         Settings["Auto Leviathan"] = v
         if v then
-            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -2083,7 +1861,7 @@ elseif World == 2 then
 elseif World == 3 then
     Sea3 = true
 else
-    plr:Kick("[Combo2X]\nInvaild Game Detect")
+    plr:Kick("[Dwac Hub]\nInvaild Game Detect")
 end
 
 EntranceList = {}
@@ -2405,15 +2183,7 @@ module.GetQuestBoss = function()
             end
         end
     end
-    if cc["Name"] and module.Bosses[cc["Name"]] and module.Bosses[cc["Name"]].IsBoss then
-        return cc
-    end
-    if plr.Data.Level.Value >= 700 and module.CheckSea(1) then
-        return {Name = "Cyborg", NameQuest = "FountainQuest2", ID = 3}
-    elseif plr.Data.Level.Value >= 1500 and module.CheckSea(2) then
-        return {Name = "Tide Keeper", NameQuest = "ForgottenQuest", ID = 3}
-    end
-    return {}
+    return cc
 end
 
 module.GetQuestPoint = function()
@@ -2775,9 +2545,9 @@ module.HopServers = function(counts)
         end
     end
     spawn(function()
-        Notify({ Title = "Script Hop", Content = "Hop Server In 5 Seconds", Duration = 4 })
+        Fluent:Notify({ Title = "Script Hop", Content = "Hop Server In 5 Seconds", Duration = 4 })
         wait(5)
-        Notify({ Title = "Script Hop", Content = "Already For Hop Server", Duration = 4 })
+        Fluent:Notify({ Title = "Script Hop", Content = "Already For Hop Server", Duration = 4 })
     end)
     for i, v in next, game.CoreGui.RobloxPromptGui.promptOverlay:GetChildren() do
         nigga(v)
@@ -2788,7 +2558,7 @@ module.HopServers = function(counts)
         for r = 1, math.huge do
             for k, v in next, game.ReplicatedStorage.__ServerBrowser:InvokeServer(r) do
                 if k ~= game.JobId and v["Count"] <= counts then
-                    Notify({ Title = "Script Hop", Content = "Join Servers : " .. k, Duration = 4 })
+                    Fluent:Notify({ Title = "Script Hop", Content = "Join Servers : " .. k, Duration = 4 })
                     game.ReplicatedStorage.__ServerBrowser:InvokeServer("teleport", k)
                 end
             end
@@ -3983,16 +3753,8 @@ module.AllFuncs = {
     end, true},
     ["Start Farm"] = {function()
         if module.Stack("Start Farm") then return
-        end
-        if Settings["Farm Boss"] and plr.Data.Level.Value >= Settings["Farm Boss Level"] and module.TryKillQuestBoss() then return end
-        if Settings["Farm Boss Mode"] == "Quest" and FarmQuest() then return end
-        if Settings["Farm Mode"] == "Level" and plr.Data.Level.Value < 50 and module.CheckSea(1) then
-            module.Tweento(CFrame.new(-7681.5751953125, 5567.17041015625, -498.3719482421875))
-            repeat task.wait()
-            until not Settings["Start Farm"] or plr.PlayerGui.Main.Quest.Visible or plr.Data.Level.Value >= 50
-            return
-        end
-        if Settings["Farm Mode"] == "Level" then
+        else
+            if Settings["Farm Mode"] == "Level" then
                 if plr.Data.Level.Value >= 50 and plr.Data.Level.Value < 150 then
                     local Mobs = "Shanda"
                     local v = module.VerifyEnemies(Mobs)
@@ -5077,7 +4839,7 @@ module.AllFuncs = {
             end
         else
             local items = (module.CheckSwordMastery("Yama") < 350 and "Yama" or module.CheckSwordMastery("Tushita") < 350 and "Tushita" or "none")
-            Notify({ Title = "Auto CDK", Content = items .. " < 350 Mastery", Duration = 4 })
+            Fluent:Notify({ Title = "Auto CDK", Content = items .. " < 350 Mastery", Duration = 4 })
             module.FireRemotes("LoadItem", items)
             wait(5)
         end 
@@ -5503,7 +5265,7 @@ module.AllFuncs = {
             spawn(function()
                 module.Tweento(CFrame.new(-16217.470703125, 155.212158203125, 1389.8223876953125))
             end)
-            Notify({ Title = "Script Notification", Content = "Please Destroy All Pottery", Duration = 10 })
+            Fluent:Notify({ Title = "Script Notification", Content = "Please Destroy All Pottery", Duration = 10 })
             wait(11)
         else
             local v = module.VerifyEnemies(module.Mobs.TikiMobs)
