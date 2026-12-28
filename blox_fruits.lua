@@ -24,7 +24,7 @@ do
             local main = pg and pg:FindFirstChild("Main (minimal)")
             local choose = main and main:FindFirstChild("ChooseTeam")
             local container = choose and choose:FindFirstChild("Container")
-            local teamName = getgenv().Team or "Pirates"
+            local teamName = (_getgenv() and _getgenv().Team) or "Pirates"
             local teamFrame = container and container:FindFirstChild(teamName)
             local btn = teamFrame and teamFrame:FindFirstChild("Frame") and teamFrame.Frame:FindFirstChild("TextButton")
             if btn then
@@ -41,7 +41,8 @@ local WS, RunService, ReplicatedStorage, Lighting, Players = workspace, game:Get
 local Calisucvat = {}
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local RenderStepped, Stepped = RunService.Stepped, RunService.RenderStepped
-local CommF_ = (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")) or ReplicatedStorage.Remotes:WaitForChild("CommF_", 10)
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
+local CommF_ = (Remotes and Remotes:FindFirstChild("CommF_")) or (Remotes and Remotes:WaitForChild("CommF_", 10))
 local Modules = ReplicatedStorage:FindFirstChild("Modules") or ReplicatedStorage:WaitForChild("Modules", 10)
 local Net = Modules and Modules:WaitForChild("Net", 10)
 local Quests = Modules and Modules:FindFirstChild("Quests") and require(Modules.Quests) or nil
@@ -54,7 +55,7 @@ local HttpService = game:GetService("HttpService")
 local LoadedHub
 local Validator = (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Validator2"))
 local ShootRemote = (Modules and Modules:FindFirstChild("Net") and Modules.Net:FindFirstChild("RE") and Modules.Net.RE:FindFirstChild("ShootGunEvent"))
-local CurrnetExecutor = identifyexecutor()
+local CurrnetExecutor = (type(identifyexecutor) == "function") and identifyexecutor() or "desconhecido"
 local LeviathanHuntPos = Vector3.new(-99999999.21484375, 37.18704697489738464, 656.7513427734375).Unit
 local FastAttack = {}
 local FastAttack_enemies = workspace:FindFirstChild("Enemies") or workspace:WaitForChild("Enemies", 10)
