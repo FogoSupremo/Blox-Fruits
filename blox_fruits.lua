@@ -1,13 +1,19 @@
-if type(task) ~= "table" then task = {} end
-if type(task.wait) ~= "function" then
-    if type(wait) == "function" then task.wait = wait
-    else task.wait = function(t) game:GetService("RunService").Heartbeat:Wait() end end
+-- Combo2X blox_fruits
+local _task = (type(task) == "table") and task or {}
+if type(_task.wait) ~= "function" then
+    if type(wait) == "function" then _task.wait = wait
+    elseif game then _task.wait = function(t) game:GetService("RunService").Heartbeat:Wait() end
+    else _task.wait = function(t) end end
 end
-if type(task.spawn) ~= "function" then
-    if type(spawn) == "function" then task.spawn = spawn
-    else task.spawn = function(f) coroutine.wrap(f)() end end
+if type(_task.spawn) ~= "function" then
+    if type(spawn) == "function" then _task.spawn = spawn
+    else _task.spawn = function(f) coroutine.wrap(f)() end end
 end
-repeat task.wait(0.1) until game and game.IsLoaded and game:IsLoaded()
+task = _task
+local ok0, err0 = pcall(function()
+    repeat task.wait(0.1) until game and game.IsLoaded and game:IsLoaded()
+end)
+if not ok0 then warn("wait-for-load failed: " .. tostring(err0)) end
 start_script_time = tick()
 repeat task.wait(0.1) until game:GetService("Players").LocalPlayer
 do
@@ -131,33 +137,85 @@ function FastAttack:SuperFastAttack()
         Register_Hit:FireServer(primaryPart, hitData)
     end
 end
-Hub = {}
-Hub.Title = "Combo2X" .. (getgenv().Premium and " [Premium]" or getgenv().Developer and " [Developer]" or " [Beta]")
-Hub.Game = "BloxFruits"
-
-local Fluent = loadstring(game:HttpGet("https://raw.githubusercontent.com/FogoSupremo/Blox-Fruits/refs/heads/main/Fluentvip.lua"))()
-
-local Window = Fluent:CreateWindow({
-    Title = Hub.Title,
-    SubTitle = "by @it_kuridev and @dzvaiooo",
-    TabWidth = 160,
-    Size = UDim2.fromOffset(580, 460),
-    Acrylic = false,
-    Theme = "Dark",
-    MinimizeKey = Enum.KeyCode.LeftControl
-})
-
-local Options = Fluent.Options
-
-Notify = function(title, content, duration)
-    Fluent:Notify({
-        Title = title or "Combo2X",
-        Content = content or "...",
-        Duration = duration or 5
-    })
+local function safe_call(name, fn)
+    if type(fn) ~= "function" then
+        warn("Combo2X: " .. name .. " is nil")
+        return function(...) return nil end
+    end
+    return fn
 end
 
-if CurrnetExecutor == "Wave" or CurrnetExecutor == "AWP" or CurrnetExecutor == "Posstasium" then
+local _getgenv = safe_call("getgenv", getgenv)
+local _identifyexecutor = safe_call("identifyexecutor", identifyexecutor)
+local _loadstring = safe_call("loadstring", loadstring)
+local _httpget = safe_call("game:HttpGet", game and game.HttpGet)
+
+Hub = {}
+Hub.Title = "Combo2X" .. ((_getgenv() and (_getgenv().Premium or _getgenv().Developer)) and " [Premium]" or " [Beta]")
+Hub.Game = "BloxFruits"
+
+local Fluent = nil
+local ok_fluent, err_fluent = pcall(function()
+    if _loadstring and _httpget then
+        local src = _httpget(game, "https://raw.githubusercontent.com/FogoSupremo/Blox-Fruits/refs/heads/main/Fluentvip.lua")
+        if type(src) == "string" and #src > 0 then
+            local fn = _loadstring(src)
+            if type(fn) == "function" then
+                return fn()
+            end
+        end
+    end
+    error(err_fluent or "fluent load failed")
+end)
+if not ok_fluent then
+    warn("Combo2X: Fluent nao carregou: " .. tostring(err_fluent))
+end
+
+local Window = nil
+local Options = {}
+if Fluent and type(Fluent.CreateWindow) == "function" then
+    Window = Fluent:CreateWindow({
+        Title = Hub.Title,
+        SubTitle = "by @it_kuridev and @dzvaiooo",
+        TabWidth = 160,
+        Size = UDim2.fromOffset(580, 460),
+        Acrylic = false,
+        Theme = "Dark",
+        MinimizeKey = Enum.KeyCode.LeftControl
+    })
+    Options = Fluent.Options or {}
+else
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "Combo2XFallback"
+    sg.ResetOnSpawn = false
+    local ok_sg, err_sg = pcall(function() sg.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") end)
+    if not ok_sg then warn("Combo2X: fallback gui falhou: " .. tostring(err_sg)) end
+    local btn = Instance.new("TextButton")
+    btn.Name = "Combo2XMenu"
+    btn.Text = "Combo2X - Fluent indisponivel"
+    btn.Size = UDim2.fromOffset(300, 50)
+    btn.Position = UDim2.fromOffset(20, 20)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Parent = sg
+    Window = { CreateTab = function() return { AddButton = function() end, AddToggle = function() end, AddSlider = function() end, AddDropdown = function() end } end, Notify = function() end }
+    Options = {}
+end
+
+Notify = function(arg1, arg2, arg3)
+    local title, content, duration
+    if type(arg1) == "table" then
+        title, content, duration = arg1.Title, arg1.Content, arg1.Duration
+    else
+        title, content, duration = arg1, arg2, arg3
+    end
+    if Window and type(Window.Notify) == "function" then
+        pcall(function() Window:Notify({ Title = title or "Combo2X", Content = content or "...", Duration = duration or 5 }) end)
+    end
+end
+
+local _executor = _identifyexecutor() or ""
+if _executor == "Wave" or _executor == "AWP" or _executor == "Posstasium" then
     Notify("Combo2X","Your currnently executor support all function, some function will work good", 3)
 else
     Notify("Combo2X","Your currnently executor not support all function, some function will not work", 3)
@@ -635,7 +693,7 @@ StatusTab:AddButton({
     Title = "Copy Job Id",
     Callback = function()
         setclipboard(game.JobId)
-        Fluent:Notify({ Title = "Servers Status", Content = "Copy Success!", Duration = 4 })
+        Notify({ Title = "Servers Status", Content = "Copy Success!", Duration = 4 })
     end
 })
 StatusTab:AddButton({
@@ -1732,7 +1790,7 @@ local AutoPiratesShip = SeaTab:AddToggle("Auto Pirates Ship", {
     Callback = function(v)
         Settings["Auto Pirates Ship"] = v
         if v then
-            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -1743,7 +1801,7 @@ local AutoGhostShip = SeaTab:AddToggle("Auto Ghost Ship", {
     Callback = function(v)
         Settings["Auto Ghost Ship"] = v
         if v then
-            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -1754,7 +1812,7 @@ local AutoSeaBeast = SeaTab:AddToggle("Auto Sea Beast", {
     Callback = function(v)
         Settings["Auto Sea Beast"] = v
         if v then
-            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -1798,7 +1856,7 @@ local AutoLeviathan = SeaTab:AddToggle("Auto Leviathan", {
     Callback = function(v)
         Settings["Auto Leviathan"] = v
         if v then
-            Fluent:Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
+            Notify({ Title = "Script Warning", Content = "Select Skills In Farm Config Tab", Duration = 8 })
         end
         module.Save()
     end
@@ -2635,9 +2693,9 @@ module.HopServers = function(counts)
         end
     end
     spawn(function()
-        Fluent:Notify({ Title = "Script Hop", Content = "Hop Server In 5 Seconds", Duration = 4 })
+        Notify({ Title = "Script Hop", Content = "Hop Server In 5 Seconds", Duration = 4 })
         wait(5)
-        Fluent:Notify({ Title = "Script Hop", Content = "Already For Hop Server", Duration = 4 })
+        Notify({ Title = "Script Hop", Content = "Already For Hop Server", Duration = 4 })
     end)
     for i, v in next, game.CoreGui.RobloxPromptGui.promptOverlay:GetChildren() do
         nigga(v)
@@ -2648,7 +2706,7 @@ module.HopServers = function(counts)
         for r = 1, math.huge do
             for k, v in next, game.ReplicatedStorage.__ServerBrowser:InvokeServer(r) do
                 if k ~= game.JobId and v["Count"] <= counts then
-                    Fluent:Notify({ Title = "Script Hop", Content = "Join Servers : " .. k, Duration = 4 })
+                    Notify({ Title = "Script Hop", Content = "Join Servers : " .. k, Duration = 4 })
                     game.ReplicatedStorage.__ServerBrowser:InvokeServer("teleport", k)
                 end
             end
@@ -4937,7 +4995,7 @@ module.AllFuncs = {
             end
         else
             local items = (module.CheckSwordMastery("Yama") < 350 and "Yama" or module.CheckSwordMastery("Tushita") < 350 and "Tushita" or "none")
-            Fluent:Notify({ Title = "Auto CDK", Content = items .. " < 350 Mastery", Duration = 4 })
+            Notify({ Title = "Auto CDK", Content = items .. " < 350 Mastery", Duration = 4 })
             module.FireRemotes("LoadItem", items)
             wait(5)
         end 
@@ -5363,7 +5421,7 @@ module.AllFuncs = {
             spawn(function()
                 module.Tweento(CFrame.new(-16217.470703125, 155.212158203125, 1389.8223876953125))
             end)
-            Fluent:Notify({ Title = "Script Notification", Content = "Please Destroy All Pottery", Duration = 10 })
+            Notify({ Title = "Script Notification", Content = "Please Destroy All Pottery", Duration = 10 })
             wait(11)
         else
             local v = module.VerifyEnemies(module.Mobs.TikiMobs)
