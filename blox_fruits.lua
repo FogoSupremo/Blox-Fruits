@@ -10,17 +10,28 @@ if type(_task.spawn) ~= "function" then
     else _task.spawn = function(f) coroutine.wrap(f)() end end
 end
 task = _task
+
+local function _safe_tick()
+    if type(tick) == "function" then return tick() end
+    return 0
+end
+
 local ok0, err0 = pcall(function()
-    repeat task.wait(0.1) until game and game.IsLoaded and game:IsLoaded()
+    repeat _task.wait(0.1) until game and game.IsLoaded and type(game.IsLoaded) == "function" and game:IsLoaded()
 end)
 if not ok0 then warn("wait-for-load failed: " .. tostring(err0)) end
-start_script_time = tick()
-repeat task.wait(0.1) until game:GetService("Players").LocalPlayer
+
+start_script_time = _safe_tick()
+
+repeat _task.wait(0.1) until game:GetService("Players").LocalPlayer
+
 do
-    local _teamDeadline = tick() + 15
+    local _teamDeadline = _safe_tick() + 15
     repeat
         pcall(function()
-            local pg = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
+            local lp = game:GetService("Players").LocalPlayer
+            if not lp then return end
+            local pg = lp:FindFirstChild("PlayerGui")
             local main = pg and pg:FindFirstChild("Main (minimal)")
             local choose = main and main:FindFirstChild("ChooseTeam")
             local container = choose and choose:FindFirstChild("Container")
@@ -33,28 +44,58 @@ do
                 end
             end
         end)
-        task.wait(0.5)
-    until game:GetService("Players").LocalPlayer.Team ~= nil or tick() > _teamDeadline
+        _task.wait(0.5)
+    until game:GetService("Players").LocalPlayer.Team ~= nil or _safe_tick() > _teamDeadline
 end
+
 local plr = game:GetService("Players").LocalPlayer
-local WS, RunService, ReplicatedStorage, Lighting, Players = workspace, game:GetService("RunService"), game:GetService("ReplicatedStorage"), game:GetService("Lighting"), game:GetService("Players")
+local WS = workspace
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local Calisucvat = {}
 local VirtualInputManager = game:GetService("VirtualInputManager")
-local RenderStepped, Stepped = RunService.Stepped, RunService.RenderStepped
+local RenderStepped = RunService.Stepped
+local Stepped = RunService.RenderStepped
 local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
 local CommF_ = (Remotes and Remotes:FindFirstChild("CommF_")) or (Remotes and Remotes:WaitForChild("CommF_", 10))
 local Modules = ReplicatedStorage:FindFirstChild("Modules") or ReplicatedStorage:WaitForChild("Modules", 10)
 local Net = Modules and Modules:WaitForChild("Net", 10)
-local Quests = Modules and Modules:FindFirstChild("Quests") and require(Modules.Quests) or nil
-local GuideModule = Modules and Modules:FindFirstChild("GuideModule") and require(Modules.GuideModule) or nil
+local Quests = nil
+local GuideModule = nil
+if Modules then
+    local q = Modules:FindFirstChild("Quests")
+    if q then
+        local ok_q, res_q = pcall(function() return require(q) end)
+        if ok_q then Quests = res_q end
+    end
+    local g = Modules:FindFirstChild("GuideModule")
+    if g then
+        local ok_g, res_g = pcall(function() return require(g) end)
+        if ok_g then GuideModule = res_g end
+    end
+end
 local Register_Attack = Net and Net:FindFirstChild("RE") and Net.RE:FindFirstChild("RegisterAttack")
 local Register_Hit = Net and Net:FindFirstChild("RE") and Net.RE:FindFirstChild("RegisterHit")
 local instance = {obj = {}}
 local object = instance.obj
 local HttpService = game:GetService("HttpService")
 local LoadedHub
-local Validator = (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Validator2"))
-local ShootRemote = (Modules and Modules:FindFirstChild("Net") and Modules.Net:FindFirstChild("RE") and Modules.Net.RE:FindFirstChild("ShootGunEvent"))
+local Validator = nil
+if Remotes then
+    Validator = Remotes:FindFirstChild("Validator2")
+end
+local ShootRemote = nil
+if Modules then
+    local net_mod = Modules:FindFirstChild("Net")
+    if net_mod then
+        local re = net_mod:FindFirstChild("RE")
+        if re then
+            ShootRemote = re:FindFirstChild("ShootGunEvent")
+        end
+    end
+end
 local CurrnetExecutor = (type(identifyexecutor) == "function") and identifyexecutor() or "desconhecido"
 local LeviathanHuntPos = Vector3.new(-99999999.21484375, 37.18704697489738464, 656.7513427734375).Unit
 local FastAttack = {}
@@ -64,7 +105,16 @@ local FastAttack_arms = { "RightLowerArm", "RightUpperArm", "LeftLowerArm", "Lef
 local FastAttack_sendHits
 local FastAttack_combatThread
 pcall(function()
-    FastAttack_combatThread = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Flags")).COMBAT_REMOTE_THREAD or false
+    local mods = ReplicatedStorage:WaitForChild("Modules", 10)
+    if mods then
+        local flags = mods:WaitForChild("Flags", 10)
+        if flags then
+            local ok_f, res_f = pcall(function() return require(flags) end)
+            if ok_f and res_f then
+                FastAttack_combatThread = res_f.COMBAT_REMOTE_THREAD or false
+            end
+        end
+    end
 end)
 local function FastAttack_GetSendHits()
     if not getsenv then return nil end
@@ -126,18 +176,21 @@ function FastAttack:SuperFastAttack()
             lcr:FireServer((primaryPart.Position - root.Position).Unit, 1)
         end)
     end
-    Register_Attack:FireServer(0)
+    if Register_Attack then
+        Register_Attack:FireServer(0)
+    end
     if FastAttack_combatThread then
         FastAttack_EnsureSendHits()
         if FastAttack_sendHits then
             FastAttack_sendHits(primaryPart, hitData)
-        else
+        elseif Register_Hit then
             Register_Hit:FireServer(primaryPart, hitData)
         end
-    else
+    elseif Register_Hit then
         Register_Hit:FireServer(primaryPart, hitData)
     end
 end
+
 local function safe_call(name, fn)
     if type(fn) ~= "function" then
         warn("Combo2X: " .. name .. " is nil")
@@ -175,21 +228,33 @@ end
 local Window = nil
 local Options = {}
 if Fluent and type(Fluent.CreateWindow) == "function" then
-    Window = Fluent:CreateWindow({
-        Title = Hub.Title,
-        SubTitle = "by @it_kuridev and @dzvaiooo",
-        TabWidth = 160,
-        Size = UDim2.fromOffset(580, 460),
-        Acrylic = false,
-        Theme = "Dark",
-        MinimizeKey = Enum.KeyCode.LeftControl
-    })
-    Options = Fluent.Options or {}
-else
+    local ok_win, res_win = pcall(function()
+        return Fluent:CreateWindow({
+            Title = Hub.Title,
+            SubTitle = "by @it_kuridev and @dzvaiooo",
+            TabWidth = 160,
+            Size = UDim2.fromOffset(580, 460),
+            Acrylic = false,
+            Theme = "Dark",
+            MinimizeKey = Enum.KeyCode.LeftControl
+        })
+    end)
+    if ok_win and res_win then
+        Window = res_win
+        Options = Fluent.Options or {}
+    else
+        warn("Combo2X: CreateWindow falhou: " .. tostring(res_win))
+    end
+end
+
+if not Window then
     local sg = Instance.new("ScreenGui")
     sg.Name = "Combo2XFallback"
     sg.ResetOnSpawn = false
-    local ok_sg, err_sg = pcall(function() sg.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") end)
+    local ok_sg, err_sg = pcall(function()
+        local lp = game:GetService("Players").LocalPlayer
+        if lp then sg.Parent = lp:WaitForChild("PlayerGui") end
+    end)
     if not ok_sg then warn("Combo2X: fallback gui falhou: " .. tostring(err_sg)) end
     local btn = Instance.new("TextButton")
     btn.Name = "Combo2XMenu"
@@ -199,7 +264,21 @@ else
     btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
     btn.TextColor3 = Color3.fromRGB(255, 255, 255)
     btn.Parent = sg
-    Window = { CreateTab = function() return { AddButton = function() end, AddToggle = function() end, AddSlider = function() end, AddDropdown = function() end } end, Notify = function() end }
+    Window = {
+        CreateTab = function()
+            return {
+                AddButton = function() end,
+                AddToggle = function() end,
+                AddSlider = function() end,
+                AddDropdown = function() end,
+                AddSection = function() end,
+                AddParagraph = function() end,
+                AddInput = function() end,
+            }
+        end,
+        Notify = function() end,
+        AddTab = function() return Window end,
+    }
     Options = {}
 end
 
@@ -217,15 +296,17 @@ end
 
 local _executor = _identifyexecutor() or ""
 if _executor == "Wave" or _executor == "AWP" or _executor == "Posstasium" then
-    Notify("Combo2X","Your currnently executor support all function, some function will work good", 3)
+    Notify("Combo2X", "Your currnently executor support all function, some function will work good", 3)
 else
-    Notify("Combo2X","Your currnently executor not support all function, some function will not work", 3)
+    Notify("Combo2X", "Your currnently executor not support all function, some function will not work", 3)
 end
 
 plr.Idled:Connect(function()
-    game:GetService("VirtualUser"):Button1Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
-    task.wait(1)
-    game:GetService("VirtualUser"):Button1Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    pcall(function()
+        game:GetService("VirtualUser"):Button1Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+        _task.wait(1)
+        game:GetService("VirtualUser"):Button1Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+    end)
 end)
 
 local RandomText = {
