@@ -1928,22 +1928,29 @@ end
 module.Tweento = function(ChiTayXinhGai)
     pcall(function()
         if plr.Character and plr.Character:FindFirstChild("Humanoid") and plr.Character.Humanoid.Health > 0 and plr.Character:FindFirstChild("HumanoidRootPart") and plr.Character:FindFirstChild("Head") then
-            local Distance = (ChiTayXinhGai.Position - game.Players.LocalPlayer.Character.PrimaryPart.Position).Magnitude
+            local target = ChiTayXinhGai
+            if typeof(target) == "Instance" and target:IsA("Model") then
+                target = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+            end
+            if typeof(target) == "Instance" and target:IsA("BasePart") then
+                target = target.CFrame
+            end
+            local Distance = (target.Position - game.Players.LocalPlayer.Character.PrimaryPart.Position).Magnitude
             local TweenService = game:GetService("TweenService")
-            local Portal = module.GetNearEntrance(ChiTayXinhGai)
+            local Portal = module.GetNearEntrance(target)
             if Distance <= 200 then
                 pcall(function()
                     tween:Cancel()
                 end)
-                game.Players.LocalPlayer.Character.PrimaryPart.CFrame = ChiTayXinhGai
+                game.Players.LocalPlayer.Character.PrimaryPart.CFrame = target
             else
-                if (Sea3 and PortalUnlocked or Sea2 or Sea1) and Portal and (Portal - ChiTayXinhGai.p).Magnitude + 150 < (game.Players.LocalPlayer.Character.PrimaryPart.Position - ChiTayXinhGai.Position).Magnitude then
+                if (Sea3 and PortalUnlocked or Sea2 or Sea1) and Portal and (Portal - target.p).Magnitude + 150 < (game.Players.LocalPlayer.Character.PrimaryPart.Position - target.Position).Magnitude then
                     pcall(function()
                         tween:Cancel()
                     end)
                     module.Entranceto(Portal)
                 else
-                    tween = TweenService:Create(game.Players.LocalPlayer.Character.PrimaryPart, TweenInfo.new(Distance / 325, Enum.EasingStyle.Linear), {CFrame = ChiTayXinhGai})
+                    tween = TweenService:Create(game.Players.LocalPlayer.Character.PrimaryPart, TweenInfo.new(Distance / 325, Enum.EasingStyle.Linear), {CFrame = target})
                     tween:Play()
                 end
             end
