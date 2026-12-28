@@ -157,7 +157,7 @@ function FastAttack:SuperFastAttack()
     end
 end
 Hub = {}
-Hub.Title = "Dwac Hub" .. (getgenv().Premium and " [Premium]" or getgenv().Developer and " [Developer]" or " [Beta]")
+Hub.Title = "Combo2X" .. (getgenv().Premium and " [Premium]" or getgenv().Developer and " [Developer]" or " [Beta]")
 Hub.Game = "BloxFruits"
 
 local _loadstring = (type(loadstring) == "function") and loadstring or load
@@ -196,7 +196,7 @@ if Fluent and type(Fluent.CreateWindow) == "function" then
     local ok_w, res_w = pcall(function()
         return Fluent:CreateWindow({
             Title = Hub.Title,
-            SubTitle = "by @it_kuridev and @dzvaiooo",
+            SubTitle = "by Combo2X",
             TabWidth = 160,
             Size = UDim2.fromOffset(580, 460),
             Acrylic = false,
