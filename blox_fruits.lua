@@ -2194,8 +2194,6 @@ module.GetQuestPoint = function()
     end
 end
 
-repeat task.wait() until module.GetQuestPoint()
-
 module.CheckDataQuest = function()
 	for i, v in pairs(GuideModule.Data) do
 		if i == "QuestData" then
