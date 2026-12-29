@@ -3757,128 +3757,87 @@ module.AllFuncs = {
         end
     end, true},
     ["Start Farm"] = {function()
-        if module.Stack("Start Farm") then return
-        else
-            if Settings["Farm Mode"] == "Level" then
-                if plr.Data.Level.Value >= 50 and plr.Data.Level.Value < 150 then
-                    local Mobs = "Shanda"
-                    local v = module.VerifyEnemies(Mobs)
-                    if v and module.IsAlive(v) then
-                        repeat task.wait()
-                            module.EnableBuso()
-                            module.EquipWeapon()
-                            module.BringEnemies(v)
-                            module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-                        until plr.Data.Level.Value >= 150 or module.Stack("Start Farm") or not module.IsAlive(v) or not plr.PlayerGui.Main.Quest.Visible or not Settings["Start Farm"]
-                    elseif not v then
-                        module.Tweento(CFrame.new(-7681.5751953125, 5567.17041015625, -498.3719482421875))
-                    end
-                elseif plr.Data.Level.Value >= 10 and plr.Data.Level.Value < 50 then
-                    local Mobs = "Sky Bandit"
-                    local v = module.VerifyEnemies(Mobs)
-                    if v and module.IsAlive(v) then
-                        repeat task.wait()
-                            module.EnableBuso()
-                            module.EquipWeapon()
-                            module.BringEnemies(v)
-                            module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-                        until plr.Data.Level.Value >= 150 or module.Stack("Start Farm") or not module.IsAlive(v) or not plr.PlayerGui.Main.Quest.Visible or not Settings["Start Farm"]
-                    elseif not v then
-                        module.Tweento(CFrame.new(-4955.66455078125, 296.11083984375, -2900.101806640625))
-                    end
-                elseif plr.Data.Level.Value < 10 or plr.Data.Level.Value >= 150 then
-                    local Boss = module.GetQuestBoss()["Name"]
-                    if module.VerifyEnemies(Boss,true) then
-                        if not plr.PlayerGui.Main.Quest.Visible then
-                            module.FireRemotes("StartQuest", module.GetQuestBoss()["NameQuest"], module.GetQuestBoss()["ID"])
-                        else
-                            local v = module.VerifyEnemies(Boss, true)
-                            repeat task.wait()
-                                module.EnableBuso()
-                                module.EquipWeapon()
-                                module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-                            until module.Stack("Start Farm") or not module.IsAlive(v) or not plr.PlayerGui.Main.Quest.Visible or not Settings["Start Farm"]
-                        end
-                    else
-                        local QuestPoint = module.GetQuestPoint()
-                        local Mob1, Mob2, Mob3 = module.GetDataQuest(), module.GetDoubleQuest()["NameQuest"], module.GetDoubleQuest()["ID"]
-                        if not plr.PlayerGui.Main.Quest.Visible then
-                            if module.GetDistance(QuestPoint.Position) > 10 then
-                                module.Tweento(QuestPoint)
-                            else
-                                module.FireRemotes("StartQuest", Mob2, Mob3)
-                            end
-                        else
-                            local v = module.VerifyEnemies(Mob1)
-                            if not v then
-                                for _,v in next, WS.ZinnerStorage.MobSpawning:GetChildren() do
-                                    if v.Name == Mob1 and not module.VerifyEnemies(Mob1) and Settings["Start Farm"] and Settings["Farm Mode"] == "Level" then
-                                        repeat task.wait(1)
-                                            module.Tweento(v.CFrame)
-                                        until module.Stack("Start Farm") or module.VerifyEnemies(Mob1) or not Settings["Start Farm"] or Settings["Farm Mode"] ~= "Level" or module.GetDistance(v.Position) <= 10
-                                    end
-                                end
-                            else
-                                repeat task.wait()
-                                    module.EnableBuso()
-                                    module.EquipWeapon()
-                                    module.BringEnemies(v)
-                                    module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-                                until module.Stack("Start Farm") or not module.IsAlive(v) or not plr.PlayerGui.Main.Quest.Visible or not Settings["Start Farm"]
-                            end
-                        end
-                    end
+        if not Settings["Start Farm"] then return end
+        if module.Stack("Start Farm") then return end
+
+        local mode = Settings["Farm Mode"]
+
+        if mode == "Level" then
+            local char = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+            if not char then return end
+
+            local mainGui = plr.PlayerGui and plr.PlayerGui:FindFirstChild("Main")
+            local questGui = mainGui and mainGui:FindFirstChild("Quest")
+
+            -- Quest não está aberta: abrir o menu de missão
+            if not questGui or questGui.Visible ~= true then
+                local questPoint = module.GetQuestPoint()
+                if questPoint then
+                    module.Tweento(questPoint)
                 end
-            elseif Settings["Farm Mode"] == "Cake" and module.CheckSea(3) then
-                if module.VerifyEnemies("Cake Prince", true) then
-                    local v = module.VerifyEnemies("Cake Prince", true)
-                    if module.GetDistance(v.HumanoidRootPart.Position) <= 1500 then
-                        if module.IsAlive(v) then
-                            repeat task.wait()
-                                module.EnableBuso()
-                                module.EquipWeapon()
-                                module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-                            until module.Stack("Start Farm") or Settings["Farm Mode"] ~= "Cake" or not module.IsAlive(v) or Settings["Start Farm"] == false
-                        end
-                    else
-                        if workspace.Map.CakeLoaf.BigMirror:FindFirstChild("Main") then
-                            firetouchinterest(game.Players.LocalPlayer.Character.HumanoidRootPart,workspace.Map.CakeLoaf.BigMirror.Main, 0)
-                            task.wait(0.1)
-                            firetouchinterest(game.Players.LocalPlayer.Character.HumanoidRootPart,workspace.Map.CakeLoaf.BigMirror.Main, 1)
-                        else
-                            module.Tweento(CFrame.new(-2124, 69, -12401))
-                        end
-                    end
-                else
-                    if module.VerifyEnemies(module.Mobs.CakeMobs, true) then
-                        local v = module.VerifyEnemies(module.Mobs.CakeMobs, true)
-                        if module.IsAlive(v) then
-                            repeat task.wait()
-                                module.EnableBuso()
-                                module.EquipWeapon()
-                                module.BringEnemies(v)
-                                module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-                            until module.VerifyEnemies("Cake Prince", true) or module.Stack("Start Farm") or Settings["Farm Mode"] ~= "Cake" or not module.IsAlive(v) or Settings["Start Farm"] == false
-                        end
-                    else
-                        module.Tweento(CFrame.new(-2137.133544921875, 69.97932434082031, -12324.974609375))
-                    end
-                end
-            elseif Settings["Farm Mode"] == "Bone" and module.CheckSea(3) then
-                if module.VerifyEnemies(module.Mobs.BoneMobs, true) then
-                    local v = module.VerifyEnemies(module.Mobs.BoneMobs, true)
-                    if module.IsAlive(v) then
-                        repeat task.wait()
-                            module.EnableBuso()
-                            module.EquipWeapon()
-                            module.BringEnemies(v)
-                            module.Tweento(v.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
-                        until module.Stack("Start Farm") or Settings["Farm Mode"] ~= "Bone" or not module.IsAlive(v) or Settings["Start Farm"] == false
-                    end
-                else
-                    module.Tweento(CFrame.new(-9496.6650390625, 172.14002990722656, 6102.12939453125))
-                end
+                return
             end
+
+            -- Quest aberta: verificar se já tem missão ativa com alvo
+            local boss = module.GetQuestBoss() or {}
+            local targetName = boss["Name"]
+            local target = targetName and module.VerifyEnemies(targetName, true)
+
+            if not (target and module.IsAlive(target)) then
+                -- Sem alvo válido: ir até o NPC da missão para iniciar/renovar
+                local questPoint = module.GetQuestPoint()
+                if questPoint and module.GetDistance(questPoint) > 10 then
+                    module.Tweento(questPoint)
+                    return
+                end
+                local doubleQuest = module.GetDoubleQuest()
+                if doubleQuest and doubleQuest["NameQuest"] and doubleQuest["ID"] then
+                    module.FireRemotes("StartQuest", doubleQuest["NameQuest"], doubleQuest["ID"])
+                end
+                return
+            end
+
+            -- Alvo válido: aproximar e atacar
+            module.EnableBuso()
+            module.EquipWeapon()
+            module.BringEnemies(target)
+            module.Tweento(target.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
+            pcall(FastAttack.SuperFastAttack, FastAttack)
+            return
+        end
+
+        if mode == "Cake" and module.CheckSea(3) then
+            local prince = module.VerifyEnemies("Cake Prince", true)
+            if prince and module.IsAlive(prince) then
+                module.BringEnemies(prince)
+                module.Tweento(prince.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
+                return
+            end
+
+            local bigMirror = workspace.Map and workspace.Map.CakeLoaf and workspace.Map.CakeLoaf.BigMirror
+            local mainPart = bigMirror and bigMirror:FindFirstChild("Main")
+            local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+            if hrp and mainPart then
+                pcall(function()
+                    firetouchinterest(hrp, mainPart, 0)
+                    task.wait(0.1)
+                    firetouchinterest(hrp, mainPart, 1)
+                end)
+            else
+                module.Tweento(CFrame.new(-2124, 69, -12401))
+            end
+            return
+        end
+
+        if mode == "Bone" and module.CheckSea(3) then
+            local mob = module.VerifyEnemies(module.Mobs.BoneMobs, true)
+            if mob and module.IsAlive(mob) then
+                module.BringEnemies(mob)
+                module.Tweento(mob.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
+                return
+            end
+            module.Tweento(CFrame.new(-9496.6650390625, 172.14002990722656, 6102.12939453125))
+            return
         end
     end, true},
     ["Auto Travel Dressrosa"] = {function()
