@@ -2382,7 +2382,19 @@ end
 module.VerifyEnemies = function(sech, munchit, distance)
     local tar, max = nil, math.huge
 	for i,v in next, WS.Enemies:GetChildren() do
-		if ((type(sech) == "table" and table.find(sech, v.Name)) or (type(sech) == "string" and v.Name == sech)) and module.IsAlive(v) then
+		local nameMatches = function(name)
+			if type(sech) == "table" then
+				for _, s in ipairs(sech) do
+					if type(name) == "string" and string.find(name, s, 1, true) then return true end
+				end
+				return false
+			end
+			if type(sech) == "string" then
+				return type(name) == "string" and string.find(name, sech, 1, true) ~= nil
+			end
+			return false
+		end
+		if nameMatches(v.Name) and module.IsAlive(v) then
 			if module.GetDistance(v.HumanoidRootPart.Position) <= max and module.GetDistance(v.HumanoidRootPart.Position) <= (distance or math.huge) then
 				max = module.GetDistance(v.HumanoidRootPart.Position)
 				tar = v
@@ -2391,7 +2403,19 @@ module.VerifyEnemies = function(sech, munchit, distance)
 	end
 	if munchit then
         for i,v in next, ReplicatedStorage:GetChildren() do
-            if ((type(sech) == "table" and table.find(sech, v.Name)) or (type(sech) == "string" and v.Name == sech)) and module.IsAlive(v) then
+            local nameMatches2 = function(name)
+				if type(sech) == "table" then
+					for _, s in ipairs(sech) do
+						if type(name) == "string" and string.find(name, s, 1, true) then return true end
+					end
+					return false
+				end
+				if type(sech) == "string" then
+					return type(name) == "string" and string.find(name, sech, 1, true) ~= nil
+				end
+				return false
+			end
+            if nameMatches2(v.Name) and module.IsAlive(v) then
                 if module.GetDistance(v.HumanoidRootPart.Position) <= max and module.GetDistance(v.HumanoidRootPart.Position) <= (distance or math.huge) then
                     max = module.GetDistance(v.HumanoidRootPart.Position)
                     tar = v
@@ -3790,9 +3814,9 @@ module.AllFuncs = {
                     module.Tweento(questPoint)
                     return
                 end
-                local doubleQuest = module.GetDoubleQuest()
-                if doubleQuest and doubleQuest["NameQuest"] and doubleQuest["ID"] then
-                    module.FireRemotes("StartQuest", doubleQuest["NameQuest"], doubleQuest["ID"])
+                local q = module.GetQuests()
+                if q["NameQuest"] and q["ID"] then
+                    module.FireRemotes("StartQuest", q["NameQuest"], q["ID"])
                 end
                 return
             end
