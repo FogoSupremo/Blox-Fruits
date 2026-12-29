@@ -3793,44 +3793,76 @@ module.AllFuncs = {
             local mainGui = plr.PlayerGui and plr.PlayerGui:FindFirstChild("Main")
             local questGui = mainGui and mainGui:FindFirstChild("Quest")
 
-            -- Quest não está aberta: abrir o menu de missão
+            local q = module.GetQuests()
+            local mobName = q["Mob"]
+            local nameQuest = q["NameQuest"]
+            local questID = q["ID"]
+
+            if not mobName or not nameQuest or not questID then return end
+
+            -- Quest não está aberta: ir até o NPC da missão para abrir o menu
             if not questGui or questGui.Visible ~= true then
                 local questPoint = module.GetQuestPoint()
                 if questPoint then
                     module.Tweento(questPoint)
+                else
+                    local npc = workspace.NPCs and workspace.NPCs:FindFirstChild(mobName, true)
+                    if not npc then
+                        for _, v in pairs(workspace:GetDescendants()) do
+                            if v:IsA("Model") and v.Name == mobName and v:FindFirstChild("HumanoidRootPart") then
+                                npc = v
+                                break
+                            end
+                        end
+                    end
+                    if npc and npc:FindFirstChild("HumanoidRootPart") then
+                        module.Tweento(npc.HumanoidRootPart.CFrame)
+                    end
                 end
                 return
             end
 
-            -- Quest aberta: verificar se já tem missão ativa com alvo
-            local boss = module.GetQuestBoss() or {}
-            local targetName = boss["Name"]
+            -- Quest aberta: verificar se já tem missão ativa
+            local hasActiveQuest = module.GetDataQuest() and true or false
+
+            if not hasActiveQuest then
+                -- Não há missão ativa: aceitar a missão do NPC
+                if nameQuest and questID then
+                    module.FireRemotes("StartQuest", nameQuest, questID)
+                end
+                return
+            end
+
+            -- Tem missão ativa: buscar inimigo alvo e atacar
+            local targetName = (module.GetQuestBoss() or {})["Name"]
             local target = targetName and module.VerifyEnemies(targetName, true)
 
             if not (target and module.IsAlive(target)) then
-                -- Sem alvo válido: ir até o NPC da missão para iniciar/renovar
-                local questPoint = module.GetQuestPoint()
-                if questPoint and module.GetDistance(questPoint) > 10 then
-                    module.Tweento(questPoint)
-                    return
-                end
-                local q = module.GetQuests()
-                if q["NameQuest"] and q["ID"] then
-                    module.FireRemotes("StartQuest", q["NameQuest"], q["ID"])
+                -- Sem alvo válido perto: ir até o ponto de spawn do inimigo
+                local spawnPart = workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("EnemySpawns")
+                if spawnPart then
+                    local spawnName = module.RemoveLv and module.RemoveLv(mobName) or mobName
+                    local spawn = spawnPart:FindFirstChild(spawnName)
+                    if spawn then
+                        module.Tweento(spawn.CFrame)
+                    else
+                        module.Tweento(char.CFrame)
+                    end
+                else
+                    module.Tweento(char.CFrame)
                 end
                 return
             end
 
-            -- Alvo válido: aproximar e atacar
+            -- Alvo válido: aproximar, buffar, trazer inimigo e atacar
             module.EnableBuso()
             module.EquipWeapon()
             module.BringEnemies(target)
             module.Tweento(target.HumanoidRootPart.CFrame * CFrame.new(0, 30, 0))
             pcall(FastAttack.SuperFastAttack, FastAttack)
             return
-        end
 
-        if mode == "Cake" and module.CheckSea(3) then
+        elseif mode == "Cake" and module.CheckSea(3) then
             local prince = module.VerifyEnemies("Cake Prince", true)
             if prince and module.IsAlive(prince) then
                 module.BringEnemies(prince)
@@ -3851,9 +3883,8 @@ module.AllFuncs = {
                 module.Tweento(CFrame.new(-2124, 69, -12401))
             end
             return
-        end
 
-        if mode == "Bone" and module.CheckSea(3) then
+        elseif mode == "Bone" and module.CheckSea(3) then
             local mob = module.VerifyEnemies(module.Mobs.BoneMobs, true)
             if mob and module.IsAlive(mob) then
                 module.BringEnemies(mob)
