@@ -5821,11 +5821,22 @@ end)() then
 											if boatKey then
 												v51 = v49
 												v52 = v50
-												str5 = boatKey
+													str5 = boatKey
 												v51(v52(str5), v48)
 												task.wait(1)
+												local boughtBoat = fn9()
+												if boughtBoat then
+													local seat = boughtBoat:FindFirstChildWhichIsA("VehicleSeat", true)
+													if seat then
+														v27 = boughtBoat
+														vehicleSeat = seat
+														fn31(boughtBoat, vehicleSeat, v25, v26)
+														state = 18
+														continue
+													end
+												end
 												return
-											else
+												else
 												local v53 = ok
 												local v54 = result
 												local v55 = v49
@@ -5840,6 +5851,17 @@ end)() then
 														v51 = v58
 														v51(v52(str5), v48)
 														task.wait(1)
+														local boughtBoat = fn9()
+														if boughtBoat then
+															local seat = boughtBoat:FindFirstChildWhichIsA("VehicleSeat", true)
+															if seat then
+																v27 = boughtBoat
+																vehicleSeat = seat
+																fn31(boughtBoat, vehicleSeat, v25, v26)
+																state = 18
+																continue
+															end
+														end
 														return
 													else
 														v51 = v55
@@ -5853,6 +5875,17 @@ end)() then
 												str5 = "Dinghy"
 												v51(v52(str5), v48)
 												task.wait(1)
+												local boughtBoat = fn9()
+												if boughtBoat then
+													local seat = boughtBoat:FindFirstChildWhichIsA("VehicleSeat", true)
+													if seat then
+														v27 = boughtBoat
+														vehicleSeat = seat
+														fn31(boughtBoat, vehicleSeat, v25, v26)
+														state = 18
+														continue
+													end
+												end
 												return
 											end
 										else
