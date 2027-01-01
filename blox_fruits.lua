@@ -5824,7 +5824,14 @@ end)() then
 													str5 = boatKey
 												v51(v52(str5), v48)
 												task.wait(1)
-												local boughtBoat = fn9()
+												local boughtBoat = nil
+												for _bt = 1, 12 do
+													boughtBoat = fn9()
+													if boughtBoat then
+														break
+													end
+													task.wait(0.5)
+												end
 												if boughtBoat then
 													local seat = boughtBoat:FindFirstChildWhichIsA("VehicleSeat", true)
 													if seat then
@@ -5851,7 +5858,14 @@ end)() then
 														v51 = v58
 														v51(v52(str5), v48)
 														task.wait(1)
-														local boughtBoat = fn9()
+														local boughtBoat = nil
+														for _bt = 1, 12 do
+															boughtBoat = fn9()
+															if boughtBoat then
+																break
+															end
+															task.wait(0.5)
+														end
 														if boughtBoat then
 															local seat = boughtBoat:FindFirstChildWhichIsA("VehicleSeat", true)
 															if seat then
@@ -5875,7 +5889,14 @@ end)() then
 												str5 = "Dinghy"
 												v51(v52(str5), v48)
 												task.wait(1)
-												local boughtBoat = fn9()
+												local boughtBoat = nil
+												for _bt = 1, 12 do
+													boughtBoat = fn9()
+													if boughtBoat then
+														break
+													end
+													task.wait(0.5)
+												end
 												if boughtBoat then
 													local seat = boughtBoat:FindFirstChildWhichIsA("VehicleSeat", true)
 													if seat then
